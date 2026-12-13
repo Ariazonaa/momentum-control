@@ -90,22 +90,26 @@ jobs:
     needs: linux-desktop
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - image: ubuntu:26.04
             setup: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtwidgets python3-dbus python3-gi
+            test_setup: apt-get install -y python3-pyside6.qttest
           # Ubuntu 24.04 does not package PySide6; the documented fallback is the PyPI wheel.
           - image: ubuntu:24.04
             setup: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pip python3-dbus python3-gi libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 && /usr/bin/python3 -m pip install --break-system-packages PySide6-Essentials
           - image: debian:13
             setup: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtwidgets python3-dbus python3-gi
+            test_setup: apt-get install -y python3-pyside6.qttest
           - image: fedora:latest
             setup: dnf install -y tar gzip python3-pyside6 python3-dbus python3-gobject
+            test_setup: dnf install -y util-linux
           - image: archlinux:latest
             setup: pacman -Syu --noconfirm pyside6 python-dbus python-gobject
+            test_setup: pacman -S --noconfirm ttf-dejavu
     steps:
       - name: Install distribution packages
         run: ${{ matrix.setup }}
@@ -138,3 +142,21 @@ jobs:
           latest/install.sh
           /usr/bin/python3 -B ./update_check.py Momentum4Control-0.0.0-ci-linux-x64.tar.gz 0.0.0-ci
           /usr/bin/python3 -B ./start_check.py
+      # linux-desktop runs the tests with one pinned PySide6; here they meet the Python and Qt versions people really have.
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      # After the start check, which has to work with nothing but the documented packages: Qt's test module, runuser, a font.
+      - name: Install what only the tests need
+        if: matrix.test_setup
+        run: ${{ matrix.test_setup }}
+      - name: Complete Linux tests as a normal user
+        run: |
+          set -eu
+          useradd -m tester
+          cp -r source /home/tester/source
+          cp -r momentum-control-linux-0.0.0-ci/core /home/tester/source/linux/core
+          chown -R tester: /home/tester/source
+          cd /home/tester/source
+          runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen PYTHONPATH=linux \
+            /usr/bin/python3 -m unittest discover -s linux/tests
