@@ -1,0 +1,21 @@
+# Static checks for the Linux app (see .github/workflows/linux-app.yml). Not a package definition.
+
+[tool.ruff]
+target-version = "py312"
+include = ["linux/**/*.py"]
+
+[tool.ruff.lint]
+# Rules that find bugs, not style. F402 and PLW2901 are about names that hide something else: in v1.3.0 a loop variable hid a
+# module and the app crashed on every start (#18).
+select = ["E9", "F", "B", "PLE", "PLW2901"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests define callbacks in subTest loops and call them in the same round.
+"linux/tests/**" = ["B023"]
+
+[tool.pyright]
+include = ["linux/momentum_control", "linux/install.py", "linux/smoke.py"]
+pythonVersion = "3.12"
+pythonPlatform = "Linux"
+typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "error"

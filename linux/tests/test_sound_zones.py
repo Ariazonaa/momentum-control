@@ -242,7 +242,7 @@ class ProviderTests(unittest.TestCase):
         self.ready()
         self.assertEqual(self.provider.sample(), LocationFix(0, 0, 5, 100))
         self.assertTrue(all(item[3] for item in self.bus.proxies))
-        for path, method, args, kwargs in self.bus.calls:
+        for _, method, _, kwargs in self.bus.calls:
             expected_interface = ('org.freedesktop.DBus.Properties' if method in ('Get', 'Set') else
                                   'org.freedesktop.GeoClue2.Manager' if method == 'GetClient' else
                                   'org.freedesktop.GeoClue2.Client')

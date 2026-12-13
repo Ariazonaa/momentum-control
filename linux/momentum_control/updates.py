@@ -57,7 +57,7 @@ def _find_asset(tag, assets):
 
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, request, response, code, message, headers, url):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise ReleaseError('Project release redirects are refused')
 
 
@@ -156,6 +156,7 @@ def check_project_release(cancelled=None) -> ProjectRelease:
             [sys.executable, '-I', '-S', str(Path(__file__).resolve())],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             close_fds=True, env={}, cwd='/')
+        assert process.stdout is not None  # PIPE
         os.set_blocking(process.stdout.fileno(), False)
         data = bytearray()
         eof = False
@@ -165,7 +166,7 @@ def check_project_release(cancelled=None) -> ProjectRelease:
                 budget = remaining()
                 if eof and process.poll() is not None:
                     break
-                for key, events in selector.select(min(.05, budget)):
+                for key, _ in selector.select(min(.05, budget)):
                     chunk = os.read(key.fd, 1025 - len(data))
                     if not chunk:
                         eof = True
@@ -192,13 +193,14 @@ def check_project_release(cancelled=None) -> ProjectRelease:
                         process.kill()
                 process.wait()
             finally:
-                process.stdout.close()
+                if process.stdout is not None:
+                    process.stdout.close()
 
 
 if __name__ == '__main__':
     try:
         release = _fetch_release()
-        fields = {'tag': release.tag, 'url': release.url}
+        fields: dict[str, object] = {'tag': release.tag, 'url': release.url}
         if release.asset is not None:
             fields['asset'] = asdict(release.asset)
         print(json.dumps(fields, separators=(',', ':')))

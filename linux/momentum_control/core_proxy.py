@@ -115,7 +115,9 @@ class CoreProcess:
                                             close_fds=True, pass_fds=() if fd is None else (fd,), bufsize=0)
         except OSError as error:
             raise ControlError('Shared device core is unavailable; reinstall Momentum Control') from error
-        for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
+        assert self.process.stdin is not None and self.process.stdout is not None and self.process.stderr is not None  # all PIPE
+        self._stdin, self._stdout, self._stderr = self.process.stdin, self.process.stdout, self.process.stderr
+        for pipe in (self._stdin, self._stdout, self._stderr):
             os.set_blocking(pipe.fileno(), False)
 
     def _check(self, deadline):
@@ -137,11 +139,11 @@ class CoreProcess:
         offset = 0
         while offset < len(data):
             self._check(deadline)
-            _, writable, _ = select.select([], [self.process.stdin], [], min(.05, max(0, deadline-time.monotonic())))
+            _, writable, _ = select.select([], [self._stdin], [], min(.05, max(0, deadline-time.monotonic())))
             if not writable:
                 continue
             try:
-                written = os.write(self.process.stdin.fileno(), data[offset:])
+                written = os.write(self._stdin.fileno(), data[offset:])
             except (BlockingIOError, InterruptedError):
                 continue
             if written <= 0:
@@ -158,13 +160,13 @@ class CoreProcess:
                 if not data or len(data) > REPLY_LIMIT:
                     raise ValueError('Invalid reply length')
                 return _decode(data)
-            ready, _, _ = select.select([self.process.stdout] + ([self.process.stderr] if self._stderr_open else []), [], [], min(.05, max(0, deadline-time.monotonic())))
+            ready, _, _ = select.select([self._stdout] + ([self._stderr] if self._stderr_open else []), [], [], min(.05, max(0, deadline-time.monotonic())))
             for pipe in ready:
                 try:
                     data = os.read(pipe.fileno(), 4096)
                 except (BlockingIOError, InterruptedError):
                     continue
-                if pipe is self.process.stderr:
+                if pipe is self._stderr:
                     if not data:
                         self._stderr_open = False
                     self._stderr_bytes += len(data)
@@ -255,9 +257,9 @@ class CoreProcess:
         if self._closed or self.process.poll() is not None:
             self.close()
             raise ControlError('Shared device core connection ended')
-        ready, _, _ = select.select([self.process.stdout] + ([self.process.stderr] if self._stderr_open else []), [], [], 0)
+        ready, _, _ = select.select([self._stdout] + ([self._stderr] if self._stderr_open else []), [], [], 0)
         for pipe in ready:
-            if pipe is self.process.stdout:
+            if pipe is self._stdout:
                 self.close()
                 raise ControlError('Shared device core idle protocol failure')
             data = os.read(pipe.fileno(), 4096)
@@ -286,5 +288,5 @@ class CoreProcess:
                     self.process.wait(timeout=1)
             else:
                 self.process.wait()
-            for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
+            for pipe in (self._stdin, self._stdout, self._stderr):
                 pipe.close()

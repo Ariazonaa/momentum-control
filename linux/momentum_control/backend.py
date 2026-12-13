@@ -1,10 +1,11 @@
-from dataclasses import asdict
 import threading
 
 from .bluez import BlueZLease, discover
 from .core_proxy import CoreProcess
 from .errors import ControlError
 from .models import Device, PeerDevice, Snapshot, snapshot_from_dict
+
+__all__ = ['BlueZLease', 'BluetoothClient', 'ControlError', 'CoreProcess', 'Device', 'PeerDevice', 'Snapshot', 'discover']
 
 
 class BluetoothClient:

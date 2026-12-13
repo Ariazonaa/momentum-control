@@ -5,7 +5,7 @@
 #   - Momentum4Control-<ver>-linux-arm64.tar.gz
 #
 # Triggers:
-#   - tag v*            -> build + create a GitHub release with all files attached.
+#   - tag v*            -> all checks + build, then create a GitHub release with all files attached. Any failure: no release.
 #   - workflow_dispatch -> build + upload as workflow artifacts only. Optional version input.
 name: Release
 
@@ -27,6 +27,14 @@ env:
   DOTNET_NOLOGO: "1"
 
 jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  linux-checks:
+    name: Linux checks
+    uses: ./.github/workflows/linux-app.yml
+
   package:
     name: setup.exe + portable
     # GitHub only: Gitea falls back to these workflows for mirrored commits without .gitea/, where choco, upload-artifact@v4 etc. are missing.
@@ -57,12 +65,15 @@ jobs:
       # The tray app has no visible window; setup has to end it itself or the upgrade fails on locked files.
       - name: Upgrade over a running app
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $setup = (Get-ChildItem "$env:GITHUB_WORKSPACE\dist\Momentum4Control-Setup-*.exe").FullName
           $app = "$env:LOCALAPPDATA\Programs\Momentum 4 Control\Momentum4Control.exe"
           $log = "$env:RUNNER_TEMP\setup.log"
-          function Install {
-            $p = Start-Process $setup -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $args) -PassThru
+          function Install { Invoke-Setup $setup @args }
+          function Invoke-Setup([string]$File) {
+            $p = Start-Process $File -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $args) -PassThru
             $null = $p.Handle # keeps ExitCode readable; -Wait would also wait for the app that setup restarts
             $p.WaitForExit()
             if ($p.ExitCode) { Get-Content $log -Tail 40; throw "Setup exit code $($p.ExitCode)." }
@@ -85,7 +96,28 @@ jobs:
           $new = Get-Process Momentum4Control -ErrorAction SilentlyContinue
           if (-not $new -or $new.Path -ne $app) { throw 'Setup did not restart the app.' }
           $new | Stop-Process -Force
-          Select-String -Path $log -Pattern 'taskkill|in use|Restart Manager' | Select-Object -First 10 | ForEach-Object Line
+
+          # The same from the latest release, whose running app is what people update from.
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*-Setup-*.exe' --output "$env:RUNNER_TEMP\latest-setup.exe"
+          if ($LASTEXITCODE) { throw 'Could not download the latest release.' }
+          Invoke-Setup "$env:RUNNER_TEMP\latest-setup.exe"
+          $old = Start-Process $app -PassThru
+          Start-Sleep 10
+          Install '/CURRENTUSER' '/MERGETASKS=!autostart,!desktopicon' "`"/RESTARTAPP=$app`""
+          Start-Sleep 10
+          if (-not $old.HasExited) { throw 'The app of the latest release survived the update.' }
+          $new = Get-Process Momentum4Control -ErrorAction SilentlyContinue
+          if (-not $new) { throw 'The app did not come back after the update from the latest release.' }
+          $built = (Get-Item $setup).VersionInfo.ProductVersion.Trim()
+          $installed = (Get-Item $app).VersionInfo.ProductVersion.Split('+')[0]
+          if ($installed -ne $built) { throw "Installed version is $installed instead of $built." }
+          $new | Stop-Process -Force
+          Start-Sleep 2
+
+      - name: Start the installed app
+        shell: pwsh
+        timeout-minutes: 5
+        run: .\tools\start-check.ps1 -App "$env:LOCALAPPDATA\Programs\Momentum 4 Control\Momentum4Control.exe"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -125,6 +157,19 @@ jobs:
           ./linux/package.sh "$version" "$GITHUB_WORKSPACE/dist"
           sha256sum dist/*
 
+      # The only place where the arm64 build ever runs before people get it.
+      - name: Install and start the archive
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pip python3-dbus python3-gi libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+          sudo /usr/bin/python3 -m pip install --break-system-packages PySide6-Essentials
+          mkdir "$RUNNER_TEMP/archive"
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/archive" --strip-components=1
+          "$RUNNER_TEMP/archive/install.sh"
+          /usr/bin/python3 -B linux/tests/start_check.py
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -135,7 +180,7 @@ jobs:
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [package, linux]
+    needs: [checks, linux-checks, package, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

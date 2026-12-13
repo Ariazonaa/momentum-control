@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 import unittest
 from PySide6.QtCore import Qt
 import test_gui as fixtures
-from momentum_control.preferences import AppData, Preferences, PreferenceStore, EqPreset, PreferenceError
+from momentum_control.preferences import Preferences, PreferenceStore, EqPreset, PreferenceError
 from momentum_control.updates import ProjectRelease, ReleaseAsset
 
 
@@ -96,7 +96,7 @@ class ParityGuiTests(unittest.TestCase):
         self.assertIn('9.0.0', self.window.release_label.text())
         self.assertEqual(calls, [])
         self.window.app_update_button.click()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         self.assertEqual(calls, [('v9.0.0', Path('/prefix'))])
         self.assertTrue(self.window.restart_requested)
 
@@ -212,7 +212,7 @@ class ParityGuiTests(unittest.TestCase):
 
     def test_fake_defaults_tripwire_and_no_automatic_release(self):
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         from momentum_control.gui import MainWindow
         with patch.object(PreferenceStore, 'load', side_effect=AssertionError('real preferences read')), patch('momentum_control.desktop.autostart_enabled', side_effect=AssertionError('real autostart read')), patch('momentum_control.updates._open', side_effect=AssertionError('real transport accessed')), patch('pathlib.Path.open', side_effect=AssertionError('filesystem accessed')):
             self.window = MainWindow(discover=lambda cancelled=None: [self.device], client_factory=lambda device, cancelled=None: None, tray_available=lambda: False)
@@ -239,7 +239,7 @@ class ParityGuiTests(unittest.TestCase):
         self.window.show_startup(minimized=True)
         self.assertTrue(self.window.isVisible())
         self.assertTrue(self.window.quit_application())
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
 
     def test_tray_quit_refuses_firmware_and_shows_progress(self):
         self.assertTrue(hasattr(self.window, 'quit_application'))
@@ -247,7 +247,7 @@ class ParityGuiTests(unittest.TestCase):
         self.window.hide()
         self.assertFalse(self.window.quit_application())
         self.assertTrue(self.window.isVisible())
-        self.assertTrue(self.window.thread.isRunning())
+        self.assertTrue(self.window.worker_thread.isRunning())
         self.window.updating = False
 
     def test_reconnect_exact_fresh_target_backoff_and_no_navigation(self):
@@ -357,7 +357,7 @@ class ParityGuiTests(unittest.TestCase):
             self.assertEqual(store.load().preferences.language, 'de')
             self.assertEqual(store.load().presets[0].name, 'Local')
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
             from momentum_control.gui import MainWindow
             self.window = MainWindow(discover=lambda cancelled=None: [self.device], client_factory=lambda device, cancelled=None: None, preference_store=store)
             self.wait(lambda: not self.window.busy)
@@ -367,7 +367,7 @@ class ParityGuiTests(unittest.TestCase):
             self.assertEqual(self.window.status.text(), 'Kopfhörersteuerung — verbunden')
             self.assertEqual(self.window.app_data.presets[0].name, 'Local')
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
             store.path.write_text('{broken')
             self.window = MainWindow(discover=lambda cancelled=None: [self.device], client_factory=lambda device, cancelled=None: None, preference_store=store)
             self.wait(lambda: not self.window.busy)
@@ -379,7 +379,7 @@ class ParityGuiTests(unittest.TestCase):
         import json
         import zipfile
         window = self.window
-        for index in range(2010):
+        for _ in range(2010):
             window.record_event('write', 'private-name AA:BB:CC:DD:EE:FF')
         window.record_event('rename private-name', '')
         self.assertEqual(len(window.events), 2000)
@@ -443,11 +443,11 @@ class ParityGuiTests(unittest.TestCase):
             for section in ('noise', 'equalizer', 'controls', 'info'):
                 window.show_section(section)
                 self.app.processEvents()
-                self.assertLessEqual(window.scroll.widget().width(), window.scroll.viewport().width(), (width, section))
-                self.assertEqual(window.scroll.horizontalScrollBar().maximum(), 0)
+                self.assertLessEqual(window.scroll_area.widget().width(), window.scroll_area.viewport().width(), (width, section))
+                self.assertEqual(window.scroll_area.horizontalScrollBar().maximum(), 0)
             window.show_settings()
             self.app.processEvents()
-            self.assertLessEqual(window.scroll.widget().width(), window.scroll.viewport().width())
+            self.assertLessEqual(window.scroll_area.widget().width(), window.scroll_area.viewport().width())
             window.open_headset(self.device)
 
     def test_tray_hidden_quit_finishes_worker_then_quits_application(self):
@@ -457,11 +457,11 @@ class ParityGuiTests(unittest.TestCase):
         window.hide()
         with patch.object(window.tray, 'isVisible', return_value=True), patch.object(self.app, 'quit') as quit_app:
             window.close()
-            self.assertTrue(window.thread.isRunning())
+            self.assertTrue(window.worker_thread.isRunning())
             self.assertFalse(window.isVisible())
             self.assertFalse(window.closing)
             self.assertTrue(window.quit_application())
-            self.wait(lambda: not window.thread.isRunning())
+            self.wait(lambda: not window.worker_thread.isRunning())
             self.app.processEvents()
             self.assertTrue(quit_app.called)
         self.assertTrue(any(call[0] == 'close' for call in self.calls))
@@ -469,7 +469,7 @@ class ParityGuiTests(unittest.TestCase):
 
     def test_default_fake_constructor_never_resolves_real_config_or_os_paths(self):
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         from momentum_control.gui import MainWindow
         with patch('momentum_control.gui.QStandardPaths.writableLocation', side_effect=AssertionError('real config resolved')), patch('momentum_control.gui.autostart_enabled', side_effect=AssertionError('real autostart accessed')), patch('momentum_control.preferences.os.open', side_effect=AssertionError('real filesystem accessed')), patch('momentum_control.updates._open', side_effect=AssertionError('network transport accessed')):
             self.window = MainWindow(discover=lambda cancelled=None: [self.device], client_factory=lambda device, cancelled=None: None)
@@ -477,11 +477,11 @@ class ParityGuiTests(unittest.TestCase):
             self.window.background_tick()
             self.assertEqual(self.window.preferences, Preferences())
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
 
     def test_corrupt_injected_store_never_receives_default_replacement(self):
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         from momentum_control.gui import MainWindow
         written = []
         class Store:

@@ -80,7 +80,7 @@ def main():
         timer.start(25)
         deadline.start(5000)
         code = app.exec()
-        result['worker_stopped'] = not window.thread.isRunning()
+        result['worker_stopped'] = not window.worker_thread.isRunning()
         deadline.stop()
         assert not (directory / 'autostart/app.desktop').exists(), 'Unexpected autostart entry'
         assert code == 0 and all(result[key] for key in ('event_loop', 'visible', 'discovered', 'worker_stopped'))

@@ -19,7 +19,7 @@ class SoundCheckGuiTests(unittest.TestCase):
         integrated = hasattr(self.window, 'open_sound_check')
         if not integrated:
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
         self.assertTrue(integrated, 'Main-window Sound check integration is required')
         self.device_snapshot = fixtures.snapshot(frozenset({'anc_enabled', 'anc_strength', 'eq', 'sound_mode'}), 'M5AEBT Black')
         self.device_snapshot.firmware = '6.21.5'

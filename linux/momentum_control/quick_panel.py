@@ -26,7 +26,7 @@ class QuickPanel(QFrame):
         from .gui import mode_available, noise_mode  # gui imports this module; resolve lazily
         self._mode_available = mode_available
         self._noise_mode = noise_mode
-        self.window = window
+        self.main_window = window
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setMinimumWidth(260)
         layout = QVBoxLayout(self)
@@ -62,22 +62,22 @@ class QuickPanel(QFrame):
         layout.addWidget(self.open_button)
 
     def choose(self, mode):
-        if not self.window.select_noise_mode(mode):
+        if not self.main_window.select_noise_mode(mode):
             self.refresh()
 
     def commit_strength(self):
-        snapshot = self.window.snapshot
+        snapshot = self.main_window.snapshot
         if snapshot is None or 'anc_strength' not in snapshot.writable:
             return self.refresh()
-        if not self.window.write('anc_strength', 100 - self.strength.value()):
+        if not self.main_window.write('anc_strength', 100 - self.strength.value()):
             self.refresh()
 
     def open_app(self):
         self.hide()
-        self.window.open_window()
+        self.main_window.open_window()
 
     def refresh(self):
-        window = self.window
+        window = self.main_window
         snapshot = window.snapshot
         self.title.setText(product_title(snapshot))
         if snapshot is not None and snapshot.battery is not None:
@@ -97,7 +97,7 @@ class QuickPanel(QFrame):
         self.strength_label.setVisible(strength)
         self.strength.setVisible(strength)
         self.strength.setEnabled(strength and ready)
-        if strength and not self.strength.isSliderDown():
+        if strength and snapshot is not None and not self.strength.isSliderDown():
             self.strength.setValue(100 - int(snapshot.settings['anc_strength']))
         self.adjustSize()
 

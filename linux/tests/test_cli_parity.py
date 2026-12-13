@@ -1,10 +1,9 @@
 import contextlib
 import io
-from types import SimpleNamespace
 from unittest.mock import patch
 import unittest
 from momentum_control import cli
-from momentum_control.backend import Snapshot, PeerDevice
+from momentum_control.models import Device, PeerDevice, Snapshot
 
 
 class CliParityTests(unittest.TestCase):
@@ -14,7 +13,7 @@ class CliParityTests(unittest.TestCase):
         self.state = Snapshot('M5AEBT Black', '6.21.5', 50, {}, (), (), frozenset(), ())
         from dataclasses import replace
         self.state = replace(self.state, peers=(self.peer,))
-        self.device = cli.Device('AA:BB:CC:DD:EE:FF', 'Headset', '/device', True)
+        self.device = Device('AA:BB:CC:DD:EE:FF', 'Headset', '/device', True)
         owner = self
         class Client:
             def __init__(self, device, cancelled):

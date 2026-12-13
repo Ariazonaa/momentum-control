@@ -6,11 +6,11 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButt
 from .preferences import EqPreset, PreferenceError, _printable, _require, _validate_bands
 
 
-def comparison_curves(gains: tuple[float, ...], frequencies: tuple[int, ...], stage: int) -> tuple[tuple[float, ...], tuple[float, ...]]:
+def comparison_curves(gains: tuple[float, ...], frequencies: tuple[int, ...], stage: int) -> tuple[tuple[float, ...], ...]:
     _validate_bands(frequencies, gains)
     _require(type(stage) is int and 0 <= stage <= 2, 'Invalid comparison stage')
     selected = tuple(frequency <= 500 if stage == 0 else 500 < frequency < 3000 if stage == 1 else frequency >= 3000 for frequency in frequencies)
-    return tuple(tuple(round(max(-6.0, min(6.0, gain + change)), 1) if chosen else gain for gain, chosen in zip(gains, selected)) for change in (2.0, -2.0))
+    return tuple(tuple(round(max(-6.0, min(6.0, gain + change)), 1) if chosen else gain for gain, chosen in zip(gains, selected, strict=True)) for change in (2.0, -2.0))
 
 
 def _snapshot_curve(snapshot) -> EqPreset:

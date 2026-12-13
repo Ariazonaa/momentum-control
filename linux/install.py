@@ -160,6 +160,7 @@ def probe_core(core_data):
             process = subprocess.Popen([str(snapshot), '--version'], cwd=directory, env={},
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, close_fds=True)
+            assert process.stdout is not None and process.stderr is not None  # both are PIPE
             try:
                 stdout = bytearray()
                 sizes = {'stdout': 0, 'stderr': 0}

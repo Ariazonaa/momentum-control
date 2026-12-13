@@ -5,14 +5,13 @@ import io
 import os
 import threading
 import time
-import sys
 from collections import deque
 from pathlib import Path
 from dataclasses import dataclass, replace, field
-from typing import Callable
+from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QSignalBlocker, QThread, Qt, Signal, Slot, QTimer, QStandardPaths
-from PySide6.QtGui import QCloseEvent, QColor, QIcon, QPainter, QPalette, QPen, QAction
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QPainter, QPalette, QPen, QStandardItemModel
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QMainWindow, QPushButton, QRadioButton, QScrollArea,
@@ -33,6 +32,12 @@ from .quick_panel import QuickPanel
 from .sound_zones import ZoneData, ZoneStore, SoundZone, ZoneTracker, ZoneError
 
 
+def _application() -> QApplication:
+    application = QApplication.instance()
+    assert isinstance(application, QApplication)  # every window needs one
+    return application
+
+
 class TranslatedLabel(QLabel):
     def __init__(self, text, language):
         self.language = language
@@ -46,11 +51,11 @@ class TranslatedLabel(QLabel):
 class Request:
     action: str
     generation: int
-    device: object = None
+    device: Any = None
     name: str = ''
     value: bool | int | float = False
     band: int | None = None
-    payload: object = None
+    payload: Any = None
     eq_topology: tuple | None = None
 
 
@@ -125,7 +130,7 @@ class Worker(QObject):
         super().__init__()
         self.discover = discover
         self.client_factory = client_factory
-        self.dongle_services = dongle_services
+        self.dongle_services: Any = dongle_services
         self.release_checker = release_checker or check_project_release
         self.app_installer = install_release
         self.update_cancelled = threading.Event()
@@ -136,7 +141,7 @@ class Worker(QObject):
         self.clock = clock or time.monotonic
         self.shutdown = threading.Event()
         self.session_cancelled = None
-        self.client = None
+        self.client: Any = None
         self.client_lock = threading.Lock()
         self.idle_timer = None
         self.headset_generation = 0
@@ -152,7 +157,7 @@ class Worker(QObject):
     def pump_idle(self):
         client = self.client
         pump = getattr(client, 'pump_idle', None)
-        if pump is not None and not self.shutdown.is_set():
+        if client is not None and pump is not None and not self.shutdown.is_set():
             try:
                 pump()
             except Exception as error:
@@ -495,7 +500,7 @@ class GainSlider(CommitSlider):
         self.setPageStep(10)
         self.setFixedSize(28, 150)
 
-    def value(self):
+    def value(self):  # pyright: ignore[reportIncompatibleMethodOverride] -- decibels in tenths, deliberately not int
         return super().value() / 10
 
     def setValue(self, value):
@@ -682,7 +687,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(QIcon.fromTheme('audio-headphones'))
         self.resize(500, 820)
         self.setMinimumWidth(360)
-        app = QApplication.instance()
+        app = _application()
         app.setStyle('Fusion')
         palette = QPalette()
         for role, color in (
@@ -730,14 +735,14 @@ class MainWindow(QMainWindow):
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
         ''')
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setCentralWidget(self.scroll)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setCentralWidget(self.scroll_area)
         page = QWidget()
         page.setObjectName('page')
         page.setMinimumWidth(0)
-        self.scroll.setWidget(page)
+        self.scroll_area.setWidget(page)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(24, 20, 24, 24)
         layout.setSpacing(12)
@@ -1003,19 +1008,19 @@ class MainWindow(QMainWindow):
         self.build_settings(layout)
         self.build_zones(layout)
         layout.addStretch()
-        self.thread = QThread(self)
+        self.worker_thread = QThread(self)
         self.worker = Worker(discover, client_factory, dongle_services, release_checker, location_provider_factory, self.clock)
-        self.worker.moveToThread(self.thread)
+        self.worker.moveToThread(self.worker_thread)
         self.requested.connect(self.worker.execute)
         self.location_cleanup_requested.connect(self.worker.close_location)
         self.worker.completed.connect(self.completed)
         self.worker.progress.connect(self.dongle_progress)
         self.worker.update_progress.connect(self.app_update_progress)
         self.worker.connection_lost.connect(self.connection_lost)
-        self.thread.started.connect(self.worker.start_idle_pump)
-        self.thread.finished.connect(self.worker.deleteLater)
-        self.thread.finished.connect(self.worker_stopped)
-        self.thread.start()
+        self.worker_thread.started.connect(self.worker.start_idle_pump)
+        self.worker_thread.finished.connect(self.worker.deleteLater)
+        self.worker_thread.finished.connect(self.worker_stopped)
+        self.worker_thread.start()
         # momentumctl hands headset commands to this window while it holds the connection (control.py).
         self.cli_pending = set()
         self.cli_requested.connect(self.handle_cli_request, Qt.ConnectionType.QueuedConnection)
@@ -1052,7 +1057,7 @@ class MainWindow(QMainWindow):
         snapshot = self.snapshot
         return (dialog is self.sound_check_dialog and self.sound_check_binding == binding
                 and binding[0] == self.generation and binding[1] == self.device_key(self.device_picker.currentData())
-                and self.preset_ready() and snapshot.settings.get('sound_mode') == 1
+                and snapshot is not None and self.preset_ready() and snapshot.settings.get('sound_mode') == 1
                 and snapshot.model == binding[2] and tuple(snapshot.eq_frequencies) == binding[3])
 
     def open_sound_check(self):
@@ -1060,14 +1065,15 @@ class MainWindow(QMainWindow):
             self.sound_check_dialog.raise_()
             self.sound_check_dialog.activateWindow()
             return False
-        if not self.preset_ready() or self.snapshot.settings.get('sound_mode') != 1:
+        snapshot = self.snapshot
+        if snapshot is None or not self.preset_ready() or snapshot.settings.get('sound_mode') != 1:
             return False
         from .sound_check import SoundCheckDialog
         binding = (self.generation, self.device_key(self.device_picker.currentData()),
-                   self.snapshot.model, tuple(self.snapshot.eq_frequencies))
+                   snapshot.model, tuple(snapshot.eq_frequencies))
         dialog = None
         try:
-            dialog = SoundCheckDialog(self.snapshot,
+            dialog = SoundCheckDialog(snapshot,
                 apply=lambda preset: self.apply_sound_check(dialog, binding, preset),
                 save=lambda name, preset: self.save_sound_check(dialog, binding, name, preset),
                 ready=lambda: self.sound_check_ready(dialog, binding), translate=self.tr, parent=self)
@@ -1095,8 +1101,9 @@ class MainWindow(QMainWindow):
         return True
 
     def save_sound_check(self, dialog, binding, name, preset):
-        if (not isinstance(preset, EqPreset) or not self.sound_check_ready(dialog, binding) or not preset.matches(binding[2], binding[3])
-                or tuple(self.snapshot.eq_bands) != preset.gains):
+        snapshot = self.snapshot
+        if (snapshot is None or not isinstance(preset, EqPreset) or not self.sound_check_ready(dialog, binding)
+                or not preset.matches(binding[2], binding[3]) or tuple(snapshot.eq_bands) != preset.gains):
             return False
         data = replace(self.app_data, presets=self.app_data.presets + (replace(preset, name=name.strip()),))
         if not self.persist_data(data):
@@ -1273,7 +1280,8 @@ class MainWindow(QMainWindow):
         return self.persist_zones(replace(self.zone_data, enabled=enabled))
 
     def save_zone(self):
-        if not self.preset_ready():
+        snapshot = self.snapshot
+        if snapshot is None or not self.preset_ready():
             self.zone_notice.setText(self.tr('Saving a zone requires idle, verified EQ with no drafts or pending edits.'))
             return False
         device = self.device_picker.currentData()
@@ -1283,7 +1291,6 @@ class MainWindow(QMainWindow):
         if selected is not None and selected.device_address != device.address:
             self.zone_notice.setText(self.tr('Select this zone’s configured headset before editing it.'))
             return False
-        snapshot = self.snapshot
         preset = self.zone_preset_picker.currentData()
         if preset is None:
             preset = EqPreset('Zone EQ', snapshot.model, tuple(snapshot.eq_frequencies), tuple(snapshot.eq_bands))
@@ -1400,14 +1407,15 @@ class MainWindow(QMainWindow):
             return
         skipped = self.sound_check_dialog is not None or self.sound_check_zone_skip
         self.sound_check_zone_skip = False
-        if (skipped or intent.edit_revision != self.user_edit_revision or not self.preset_ready()
-                or not zone.preset.matches(self.snapshot.model, tuple(self.snapshot.eq_frequencies))):
+        snapshot = self.snapshot
+        if (skipped or snapshot is None or intent.edit_revision != self.user_edit_revision or not self.preset_ready()
+                or not zone.preset.matches(snapshot.model, tuple(snapshot.eq_frequencies))):
             self.zone_notice.setText(self.tr('Zone entry skipped because settings changed or work is pending.'))
             return
         self.zone_notice.setText(self.tr('Applying the entered zone’s verified EQ preset…'))
         self.submit('preset', payload=zone.preset, automatic=True)
 
-    def tr(self, text):
+    def tr(self, text):  # pyright: ignore[reportIncompatibleMethodOverride] -- own dictionaries instead of Qt translation contexts
         return translate(self.language, text)
 
     def translate_widgets(self):
@@ -1565,7 +1573,7 @@ class MainWindow(QMainWindow):
     def reveal_app_update(self):
         # The button sits at the end of the settings, usually below the visible part.
         if self.page_kind == 'settings' and not self.app_update_button.isHidden():
-            QTimer.singleShot(0, self, lambda: self.scroll.ensureWidgetVisible(self.app_update_button))
+            QTimer.singleShot(0, self, lambda: self.scroll_area.ensureWidgetVisible(self.app_update_button))
 
     def open_app_update(self):
         self.open_window()
@@ -1646,9 +1654,9 @@ class MainWindow(QMainWindow):
         return self.save_preset(name) if accepted else False
 
     def save_preset(self, name):
-        if not self.preset_ready():
-            return False
         snapshot = self.snapshot
+        if snapshot is None or not self.preset_ready():
+            return False
         preset = EqPreset(name.strip(), snapshot.model, tuple(snapshot.eq_frequencies), tuple(snapshot.eq_bands))
         data = replace(self.app_data, presets=self.app_data.presets + (preset,))
         if not self.persist_data(data):
@@ -1661,10 +1669,11 @@ class MainWindow(QMainWindow):
         return True
 
     def apply_preset(self):
-        if not self.preset_ready():
+        snapshot = self.snapshot
+        if snapshot is None or not self.preset_ready():
             return False
         preset = self.preset_picker.currentData()
-        if not isinstance(preset, EqPreset) or not preset.matches(self.snapshot.model, tuple(self.snapshot.eq_frequencies)):
+        if not isinstance(preset, EqPreset) or not preset.matches(snapshot.model, tuple(snapshot.eq_frequencies)):
             self.preset_notice.setText(self.tr('Preset does not match this headset and band frequencies.'))
             return False
         self.preset_notice.setText(self.tr('Applying and verifying the full curve…'))
@@ -1691,6 +1700,8 @@ class MainWindow(QMainWindow):
 
     def render_metadata(self):
         snapshot = self.snapshot
+        if snapshot is None:
+            return
         name = getattr(snapshot, 'device_name', None)
         self.name_label.setText(self.tr('Device name unavailable') if name is None else self.tr('Device name:') + ' ' + name)
         for widget in (self.name_label, self.name_editor, self.rename_button):
@@ -1763,7 +1774,7 @@ class MainWindow(QMainWindow):
         self.tray.setVisible(available)
         if not available and not self.isVisible() and not self.closing:
             self.show()
-        app = QApplication.instance()
+        app = _application()
         app.setQuitOnLastWindowClosed(not available)
 
     def show_startup(self, minimized=False):
@@ -1914,7 +1925,7 @@ class MainWindow(QMainWindow):
             card.setVisible(visible)
         self.details_button.hide()
         self.capabilities.setVisible(headset and self.section == 'info')
-        self.scroll.verticalScrollBar().setValue(0)
+        self.scroll_area.verticalScrollBar().setValue(0)
 
     def rebuild_device_cards(self):
         for button in self.device_cards:
@@ -2079,14 +2090,15 @@ class MainWindow(QMainWindow):
         device = self.device_picker.currentData()
         if action == 'connect' and device is None:
             return False
-        if action in ('refresh', 'poll', 'write', 'mode', 'preset', 'rename', 'connect-peer', 'cli') and self.snapshot is None:
+        snapshot = self.snapshot
+        if snapshot is None and action in ('refresh', 'poll', 'write', 'mode', 'preset', 'rename', 'connect-peer', 'cli'):
             return False
         if action == 'location-sample' and (not isinstance(payload, LocationIntent) or payload.location_generation != self.location_generation):
             return False
-        if action == 'preset' and (not self.preset_ready() or not isinstance(payload, EqPreset)
-                or not payload.matches(self.snapshot.model, tuple(self.snapshot.eq_frequencies))):
+        if action == 'preset' and (snapshot is None or not self.preset_ready() or not isinstance(payload, EqPreset)
+                or not payload.matches(snapshot.model, tuple(snapshot.eq_frequencies))):
             return False
-        if action == 'rename' and 'rename' not in self.snapshot.writable:
+        if action == 'rename' and (snapshot is None or 'rename' not in snapshot.writable):
             return False
         if action == 'connect-peer' and (not self.peer_ready() or payload != self.peer_picker.currentData()):
             return False
@@ -2097,7 +2109,7 @@ class MainWindow(QMainWindow):
             if device is None:
                 return False
         request = Request(action, self.generation, device, name, value, band, payload,
-                          self.snapshot_eq_topology(self.snapshot) if action == 'write' and name == 'eq' else None)
+                          self.snapshot_eq_topology(snapshot) if action == 'write' and name == 'eq' else None)
         editing = action in ('write', 'mode')
         if editing and not self.edit_available(request):
             return False
@@ -2232,7 +2244,7 @@ class MainWindow(QMainWindow):
             self.record_event(request.action, error)
             if error:
                 self.message.setText(error)
-            self.thread.quit()
+            self.worker_thread.quit()
             return
         if self.closing:
             return
@@ -2432,9 +2444,9 @@ class MainWindow(QMainWindow):
                 and self.dongle_status.state in (0, 1, 2))
 
     def start_dongle_update(self):
-        if self.busy or self.closing or not self.prepared_update_ready():
-            return False
         plan = self.update_plan
+        if plan is None or self.busy or self.closing or not self.prepared_update_ready():
+            return False
         answer = QMessageBox.question(self, 'Confirm experimental BTD 700 update',
             f'Update BTD 700 from {plan.current.firmware} to {plan.target}?\n\n'
             'The experimental native transfer interrupts audio and reboots the dongle. '
@@ -2469,12 +2481,12 @@ class MainWindow(QMainWindow):
         strength_visible = mode == 'anc' and self.snapshot is not None and 'anc_strength' in self.snapshot.settings
         focused = QApplication.focusWidget()
         if not strength_visible and focused is not None and self.strength_box.isAncestorOf(focused):
-            self.scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.scroll_area.setFocus(Qt.FocusReason.OtherFocusReason)
         self.strength_box.setVisible(strength_visible)
         transparency_visible = self.snapshot is not None and 'transparency_level' in self.snapshot.settings
         focused = QApplication.focusWidget()
         if not transparency_visible and focused is not None and self.transparency_box.isAncestorOf(focused):
-            self.scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.scroll_area.setFocus(Qt.FocusReason.OtherFocusReason)
         self.transparency_box.setVisible(transparency_visible)
         self.transparency_hint.setText('Enable noise first to change transparency level.' if
             self.snapshot is not None and self.snapshot.settings.get('anc_enabled') is not True else
@@ -2485,7 +2497,7 @@ class MainWindow(QMainWindow):
             'anc': 'Active noise cancellation. 100 is strongest.',
             'adaptive': 'Noise cancellation adapts to your surroundings.',
             'off': 'Noise cancellation and transparency are off.',
-        }.get(mode, 'Connect controls to read noise settings.'))
+        }.get(mode or '', 'Connect controls to read noise settings.'))
 
     @staticmethod
     def snapshot_eq_topology(snapshot):
@@ -2503,16 +2515,19 @@ class MainWindow(QMainWindow):
             if isinstance(control, QComboBox):
                 defaults = (0, 1, 2) if key == 'sound_mode' else tuple(control.itemData(index) for index in range(control.count()))
                 choices = snapshot.choices.get(key, defaults)
+                model_items = control.model()
+                assert isinstance(model_items, QStandardItemModel)  # QComboBox default
                 for index in range(control.count()):
-                    control.model().item(index).setEnabled(control.itemData(index) in defaults and control.itemData(index) in choices)
+                    model_items.item(index).setEnabled(control.itemData(index) in defaults and control.itemData(index) in choices)
         topology = self.snapshot_eq_topology(snapshot)
         if topology != self.eq_topology:
             if any(control.hasFocus() for control in self.eq_controls):
-                self.scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+                self.scroll_area.setFocus(Qt.FocusReason.OtherFocusReason)
             while self.eq_grid.count():
                 item = self.eq_grid.takeAt(0)
-                if item.widget() is not None:
-                    item.widget().deleteLater()
+                widget = item.widget() if item is not None else None
+                if widget is not None:
+                    widget.deleteLater()
             self.eq_controls.clear()
             self.eq_labels.clear()
             self.eq_gain_labels.clear()
@@ -2594,12 +2609,13 @@ class MainWindow(QMainWindow):
         self.set_enabled(self.search_button, ready)
         self.set_enabled(self.connect_button, ready and self.device_picker.currentData() is not None)
         self.set_enabled(self.refresh_button, ready and self.snapshot is not None)
+        settings = {} if self.snapshot is None else self.snapshot.settings
         for key, control in self.controls.items():
-            available = self.snapshot is not None and key in self.snapshot.settings and key in self.snapshot.writable
+            available = self.snapshot is not None and key in settings and key in self.snapshot.writable
             if key == 'head_tracking':
-                available = available and self.snapshot.settings.get('immersive_audio') is True and self.snapshot.settings.get('sound_mode') != 3
-            if key == 'immersive_audio' and self.snapshot is not None:
-                available = available and self.snapshot.settings.get('sound_mode') != 3
+                available = available and settings.get('immersive_audio') is True and settings.get('sound_mode') != 3
+            if key == 'immersive_audio':
+                available = available and settings.get('sound_mode') != 3
             if key == 'transparency_level':
                 available = available and self.transparency_level_available()
             self.set_enabled(control, editable and available)
@@ -2655,7 +2671,7 @@ class MainWindow(QMainWindow):
     def set_enabled(self, widget, enabled):
         # Disabling a focused descendant otherwise makes QScrollArea follow tab focus.
         if not enabled and widget.hasFocus():
-            self.scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.scroll_area.setFocus(Qt.FocusReason.OtherFocusReason)
         widget.setEnabled(enabled)
 
     def control_request(self, argv):
@@ -2693,7 +2709,7 @@ class MainWindow(QMainWindow):
         holder.submitted = True
 
     def closeEvent(self, event: QCloseEvent):
-        if not self.thread.isRunning():
+        if not self.worker_thread.isRunning():
             event.accept()
             return
         event.ignore()
@@ -2729,7 +2745,7 @@ class MainWindow(QMainWindow):
         self.tray.hide()
         self.close()
         if self.force_quit or self.preferences.tray_enabled:
-            QApplication.instance().quit()
+            _application().quit()
 
 
 def main(argv=None, minimized=False):

@@ -77,8 +77,8 @@ class DevicePageTests(unittest.TestCase):
             for section in ('noise', 'equalizer', 'controls', 'info'):
                 self.window.show_section(section)
                 self.app.processEvents()
-                self.assertLessEqual(self.window.scroll.widget().width(), self.window.scroll.viewport().width())
-                self.assertEqual(self.window.scroll.verticalScrollBar().maximum(), 0, (width, height, section))
+                self.assertLessEqual(self.window.scroll_area.widget().width(), self.window.scroll_area.viewport().width())
+                self.assertEqual(self.window.scroll_area.verticalScrollBar().maximum(), 0, (width, height, section))
 
     def test_coupled_transparency_amount_stays_visible_after_repeated_partial_changes(self):
         value = fixtures.snapshot(frozenset({'anc_enabled', 'transparency', 'transparency_level', 'anc_strength'}))
