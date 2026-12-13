@@ -136,7 +136,7 @@ public sealed class DongleFirmwareTests
         peer = VersionPeer(); body = new FirmwareBody([]) { Stall = true };
         http = new FirmwareHttp([]) { ResponseOverride = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) } };
         using var stalledService = new DongleFirmwareService(peer, peer.Clock, http);
-        await Assert.ThrowsAsync<DongleException>(() => peer.Complete(stalledService.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken)));
+        await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(stalledService.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(60)));
         Assert.True(body.CancellationObserved); Assert.True(body.Closed); Assert.True(peer.Elapsed >= 60 && peer.Elapsed <= 60.1);
     }
 
@@ -161,7 +161,7 @@ public sealed class DongleFirmwareTests
         var peer = VersionPeer(); var image = DongleFirmwareFixture.Image(); var http = new FirmwareHttp(Responses(image));
         http.DelayRequest = token => Task.Delay(TimeSpan.FromSeconds(http.Requests.Count == 3 ? 20 : 40), peer.Clock, token);
         using var service = new DongleFirmwareService(peer, peer.Clock, http);
-        await Assert.ThrowsAsync<DongleException>(() => peer.Complete(service.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken)));
+        await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(service.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(90)));
         Assert.Equal(3, http.Requests.Count); Assert.True(peer.Elapsed >= 90 && peer.Elapsed <= 90.1); Assert.True(peer.LeaseDisposed);
     }
 
@@ -170,7 +170,7 @@ public sealed class DongleFirmwareTests
     {
         var peer = VersionPeer(); var http = new FirmwareHttp([]) { StallHeaders = true };
         using var service = new DongleFirmwareService(peer, peer.Clock, http);
-        await Assert.ThrowsAsync<DongleException>(() => peer.Complete(service.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken)));
+        await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(service.CheckUpdateAsync(peer.Target, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(60)));
         Assert.True(http.CancellationObserved); Assert.True(peer.Elapsed <= 60.1); Assert.True(peer.LeaseDisposed);
         peer = VersionPeer(); http = new FirmwareHttp([]) { StallHeaders = true }; using var cancellation = new CancellationTokenSource();
         using var cancelledService = new DongleFirmwareService(peer, peer.Clock, http);

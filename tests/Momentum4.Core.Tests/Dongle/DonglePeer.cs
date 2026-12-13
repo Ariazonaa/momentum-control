@@ -63,7 +63,23 @@ internal sealed class DonglePeer : IDongleLeaseProvider, IDongleLease
         var ct = TestContext.Current.CancellationToken;
         for (var index = 0; index < 2000 && !task.IsCompleted && StallStarted is null; index++) { await Task.Delay(1, ct); }
         while (!task.IsCompleted && StallStarted is { } stall && Clock.GetElapsedTime(stall) < budget) { Clock.Advance(TimeSpan.FromMilliseconds(100)); await Task.Yield(); }
-        await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10), ct));
+        return await FinishAsync(task, budget);
+    }
+
+    /// <summary>
+    /// Für Budget-Tests ab dem Start der Operation: Dreht die Uhr nur bis <paramref name="budget"/> und wartet dann in Echtzeit.
+    /// Eine Operation, die länger bräuchte, wird mit stehender Uhr nie fertig und fällt auf. <see cref="Complete"/> dreht
+    /// dagegen weiter, bis das Ende bemerkt ist – unter CPU-Last zeigt <see cref="Elapsed"/> dann zu viel an.
+    /// </summary>
+    public async Task<T> CompleteWithin<T>(Task<T> task, TimeSpan budget)
+    {
+        while (!task.IsCompleted && Clock.GetElapsedTime(started) < budget) { Clock.Advance(TimeSpan.FromMilliseconds(100)); await Task.Delay(5, TestContext.Current.CancellationToken); }
+        return await FinishAsync(task, budget);
+    }
+
+    private static async Task<T> FinishAsync<T>(Task<T> task, TimeSpan budget)
+    {
+        await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.True(task.IsCompleted, $"Operation did not finish once the {budget.TotalSeconds} s budget had passed.");
         return await task;
     }
