@@ -169,6 +169,9 @@ for the latest version. Only when you press "Update now" does it download that r
 SHA-256 GitHub lists, install it and restart. The checksum catches damaged downloads; the releases are not signed. Leave
 all of this alone and nothing leaves your machine. The portable version only links to the release page.
 
+Sound zones read your location from the system and keep it on your computer. The details, what is stored where and how to
+delete it are in the [privacy policy](PRIVACY.md).
+
 ## Credits
 
 The protocol knowledge builds on these reverse-engineering projects:
