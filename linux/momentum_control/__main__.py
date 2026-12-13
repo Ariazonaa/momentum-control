@@ -7,9 +7,9 @@ def main():
     parser.add_argument('--minimized', action='store_true', help='Start hidden when an enabled system tray is available')
     args = parser.parse_args()
     try:
-        import PySide6
-        import dbus
-        import gi
+        import PySide6  # noqa: F401 -- these three only show what is missing
+        import dbus  # noqa: F401  # pyright: ignore[reportMissingImports]
+        import gi  # noqa: F401  # pyright: ignore[reportMissingImports]
         from .gui import main as gui_main
     except ImportError as error:
         print(f'Missing dependency: {error}\n'

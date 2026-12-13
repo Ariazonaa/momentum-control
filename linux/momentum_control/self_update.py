@@ -22,11 +22,11 @@ _VERSION = re.compile(r'([0-9]{1,5})\.([0-9]{1,5})\.([0-9]{1,5})', re.ASCII)
 
 
 class GitHubRedirect(HTTPRedirectHandler):
-    def redirect_request(self, request, response, code, message, headers, url):
-        target = urlsplit(url)
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
         if target.scheme != 'https' or not (target.hostname or '').endswith('.githubusercontent.com'):
             raise ReleaseError('Update download was redirected to an unexpected address')
-        return super().redirect_request(request, response, code, message, headers, url)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _open(request, timeout):

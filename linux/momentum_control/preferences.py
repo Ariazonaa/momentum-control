@@ -56,6 +56,11 @@ def _require(condition: bool, message: str) -> None:
         raise PreferenceError(message)
 
 
+def _exactly(value, kind: type) -> bool:
+    """``type(value) is kind``: no subclasses, so JSON ``true`` never counts as a number."""
+    return type(value) is kind
+
+
 def _printable(value, limit: int) -> bool:
     return type(value) is str and 1 <= len(value) <= limit and value.isprintable() and bool(value.strip())
 
@@ -71,7 +76,7 @@ def _validate_preferences(preferences: Preferences) -> None:
 
 
 def _validate_bands(frequencies, gains, allow_empty: bool = False) -> None:
-    _require(type(frequencies) is tuple and type(gains) is tuple, 'Invalid EQ sequences')
+    _require(_exactly(frequencies, tuple) and _exactly(gains, tuple), 'Invalid EQ sequences')
     _require((0 if allow_empty else 1) <= len(frequencies) <= 16 and len(frequencies) == len(gains), 'Invalid EQ band count')
     for frequency in frequencies:
         _require(type(frequency) is int and 1 <= frequency <= 48000, 'Invalid EQ frequency')
@@ -111,16 +116,16 @@ def _decode(content: bytes) -> AppData:
     _require(len(content) <= _MAX_BYTES, 'Preferences exceed size limit')
     try:
         document = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
-        _require(type(document) is dict and document.keys() == {'version', 'preferences', 'presets'}, 'Invalid preferences schema')
+        _require(_exactly(document, dict) and document.keys() == {'version', 'preferences', 'presets'}, 'Invalid preferences schema')
         _require(type(document['version']) is int and document['version'] == 1, 'Unsupported preferences version')
         raw_preferences = document['preferences']
-        _require(type(raw_preferences) is dict and raw_preferences.keys() == _PREFERENCE_FIELDS, 'Invalid preference fields')
+        _require(_exactly(raw_preferences, dict) and raw_preferences.keys() == _PREFERENCE_FIELDS, 'Invalid preference fields')
         raw_presets = document['presets']
-        _require(type(raw_presets) is list and len(raw_presets) <= 32, 'Invalid preset count')
+        _require(_exactly(raw_presets, list) and len(raw_presets) <= 32, 'Invalid preset count')
         presets = []
         for preset in raw_presets:
-            _require(type(preset) is dict and preset.keys() == _PRESET_FIELDS, 'Invalid preset fields')
-            _require(type(preset['frequencies']) is list and type(preset['gains']) is list, 'Invalid EQ sequences')
+            _require(_exactly(preset, dict) and preset.keys() == _PRESET_FIELDS, 'Invalid preset fields')
+            _require(_exactly(preset['frequencies'], list) and _exactly(preset['gains'], list), 'Invalid EQ sequences')
             presets.append(EqPreset(preset['name'], preset['model'], tuple(preset['frequencies']), tuple(preset['gains'])))
         data = AppData(Preferences(**raw_preferences), tuple(presets))
         _validate_data(data)

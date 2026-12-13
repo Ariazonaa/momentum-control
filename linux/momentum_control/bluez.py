@@ -47,10 +47,10 @@ class _DBus:
     def __init__(self, cancelled: threading.Event):
         _check_cancel(cancelled)
         try:
-            import dbus
-            import dbus.service
-            from dbus.mainloop.glib import DBusGMainLoop
-            from gi.repository import GLib
+            import dbus  # pyright: ignore[reportMissingImports]
+            import dbus.service  # pyright: ignore[reportMissingImports]
+            from dbus.mainloop.glib import DBusGMainLoop  # pyright: ignore[reportMissingImports]
+            from gi.repository import GLib  # pyright: ignore[reportMissingImports]
             self.dbus = dbus
             self.context = GLib.MainContext.default()
             self.bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
@@ -178,7 +178,7 @@ class BlueZLease:
                     try:
                         owner._accept_connection(path, descriptor)
                     except ControlError as error:
-                        raise dbus.exceptions.DBusException(str(error), name='org.bluez.Error.Rejected')
+                        raise dbus.exceptions.DBusException(str(error), name='org.bluez.Error.Rejected') from error
 
                 @dbus.service.method('org.bluez.Profile1', in_signature='o', out_signature='')
                 def RequestDisconnection(self, path):

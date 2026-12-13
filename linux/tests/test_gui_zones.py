@@ -2,7 +2,6 @@ import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from copy import deepcopy
 from dataclasses import replace
-from types import SimpleNamespace
 from unittest.mock import patch
 import threading
 import unittest
@@ -24,7 +23,7 @@ class ZoneGuiTests(unittest.TestCase):
         integrated = hasattr(self.window, 'zone_data')
         if not integrated:
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
         self.assertTrue(integrated, 'Local Sound Zones integration is required')
         self.device_snapshot = fixtures.snapshot(frozenset({'anc_enabled', 'anc_strength', 'eq', 'smart_pause'}), 'M5AEBT Black')
         self.device_snapshot.settings['smart_pause'] = True
@@ -217,7 +216,7 @@ class ZoneGuiTests(unittest.TestCase):
 
     def test_default_constructor_and_stored_optin_do_not_acquire_location(self):
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         from momentum_control.gui import MainWindow
         class Store:
             def load(self):

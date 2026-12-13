@@ -133,7 +133,7 @@ class GuiTests(unittest.TestCase):
         if hasattr(self, 'window'):
             self.block.set()
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
             self.window.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             self.app.processEvents()
@@ -198,7 +198,7 @@ raise SystemExit(gui.main(['momentum-control']))
         # The installed app passes no discover/client_factory; only then is the control server started (GitHub #18).
         client_factory = self.window.worker.client_factory
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         with tempfile.TemporaryDirectory() as directory:
             with patch('momentum_control.backend.discover', lambda cancelled=None: [self.device]), \
                     patch('momentum_control.backend.BluetoothClient', client_factory), \
@@ -220,7 +220,7 @@ raise SystemExit(gui.main(['momentum-control']))
                     self.assertEqual(replies[0][0], 0, replies)
                 self.window.force_quit = True
                 self.window.close()
-                self.wait(lambda: not self.window.thread.isRunning())
+                self.wait(lambda: not self.window.worker_thread.isRunning())
 
     def test_forwarding_falls_back_without_a_gui_session(self):
         self.assertEqual(self.forward(['status']), {'fallback': True})
@@ -510,7 +510,7 @@ raise SystemExit(gui.main(['momentum-control']))
         self.window.refresh_button.click()
         self.wait(lambda: not self.window.busy)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         identifiers = {call[-1] for call in self.calls if call[0] != 'cancel'}
         self.assertEqual(len(identifiers), 1)
         self.assertNotIn(threading.get_ident(), identifiers)
@@ -589,7 +589,7 @@ raise SystemExit(gui.main(['momentum-control']))
         self.window.connect_button.click()
         self.wait(self.started.is_set)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         events = [call[0] for call in self.calls]
         self.assertLess(events.index('cancel'), events.index('close'))
         self.wait(lambda: not self.window.isVisible())
@@ -597,7 +597,7 @@ raise SystemExit(gui.main(['momentum-control']))
     def test_close_during_discovery_sets_cancellation_and_waits_for_worker(self):
         factory = self.window.worker.client_factory
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         def discovery(cancelled=None):
             self.started.set()
             cancelled.wait(3)
@@ -607,7 +607,7 @@ raise SystemExit(gui.main(['momentum-control']))
         self.window.show()
         self.wait(self.started.is_set)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         self.wait(lambda: not self.window.isVisible())
 
     def test_cancel_error_still_closes_client_and_stops_worker(self):
@@ -619,9 +619,9 @@ raise SystemExit(gui.main(['momentum-control']))
             self.mode = ''
             self.window.closing = False
             self.window.close()
-            self.wait(lambda: not self.window.thread.isRunning())
+            self.wait(lambda: not self.window.worker_thread.isRunning())
             self.fail('Cancellation error interrupted shutdown')
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         self.assertTrue(any(call[0] == 'close' for call in self.calls))
         self.wait(lambda: not self.window.isVisible())
 
@@ -630,7 +630,7 @@ raise SystemExit(gui.main(['momentum-control']))
         self.window.connect_button.click()
         self.wait(self.started.is_set)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         events = [call[0] for call in self.calls]
         self.assertLess(events.index('cancel'), events.index('close'))
         self.wait(lambda: not self.window.isVisible())

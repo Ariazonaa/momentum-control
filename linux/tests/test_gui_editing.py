@@ -52,10 +52,10 @@ class EditingGuiTests(unittest.TestCase):
         window = self.window
         window.show_section('noise')
         slider = window.controls['anc_strength']
-        window.scroll.ensureWidgetVisible(slider)
+        window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         slider.setFocus()
-        before = window.scroll.verticalScrollBar().value()
+        before = window.scroll_area.verticalScrollBar().value()
         self.mode = 'writeblock'
         ticks = []
         timer = QTimer()
@@ -69,30 +69,30 @@ class EditingGuiTests(unittest.TestCase):
             self.assertTrue(window.busy)
             self.assertTrue(slider.isEnabled())
             self.assertIs(self.app.focusWidget(), slider)
-            self.assertEqual(window.scroll.verticalScrollBar().value(), before)
+            self.assertEqual(window.scroll_area.verticalScrollBar().value(), before)
             self.assertGreater(len(ticks), 2)
             self.assertTrue(window.controls['smart_pause'].isEnabled())
             self.assertFalse(window.refresh_button.isEnabled())
             self.block.set()
             self.wait(lambda: not window.busy)
             self.settle()
-            self.assertEqual(window.scroll.verticalScrollBar().value(), before)
+            self.assertEqual(window.scroll_area.verticalScrollBar().value(), before)
             self.assertIs(self.app.focusWidget(), slider)
         finally:
             timer.stop()
 
     def test_equalizer_readback_keeps_widget_identity_and_real_keyboard_focus(self):
         slider = self.window.eq_controls[0]
-        self.window.scroll.ensureWidgetVisible(slider)
+        self.window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         slider.setFocus()
-        before = self.window.scroll.verticalScrollBar().value()
+        before = self.window.scroll_area.verticalScrollBar().value()
         QTest.keyClick(slider, Qt.Key.Key_Up)
         self.wait(lambda: not self.window.busy)
         self.settle()
         self.assertIs(self.window.eq_controls[0], slider)
         self.assertIs(self.app.focusWidget(), slider)
-        self.assertEqual(self.window.scroll.verticalScrollBar().value(), before)
+        self.assertEqual(self.window.scroll_area.verticalScrollBar().value(), before)
         self.assertEqual(slider.value(), .1)
 
     def test_different_controls_are_retained_and_same_key_moves_to_last_intent(self):
@@ -156,7 +156,7 @@ class EditingGuiTests(unittest.TestCase):
         self.window.resize(460, 360)
         self.settle()
         self.start_delayed()
-        bar = self.window.scroll.verticalScrollBar()
+        bar = self.window.scroll_area.verticalScrollBar()
         desired = bar.maximum() // 2
         bar.setValue(desired)
         self.settle()
@@ -168,7 +168,7 @@ class EditingGuiTests(unittest.TestCase):
     def test_key_held_draft_survives_other_control_readback_until_release(self):
         self.start_delayed()
         slider = self.window.eq_controls[0]
-        self.window.scroll.ensureWidgetVisible(slider)
+        self.window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         slider.setFocus()
         QTest.keyPress(slider, Qt.Key.Key_Up)
@@ -185,7 +185,7 @@ class EditingGuiTests(unittest.TestCase):
     def test_mouse_drag_draft_survives_other_control_readback_until_release(self):
         self.start_delayed()
         slider = self.window.eq_controls[0]
-        self.window.scroll.ensureWidgetVisible(slider)
+        self.window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         QTest.mousePress(slider, Qt.MouseButton.LeftButton, pos=QPoint(slider.width() // 2, slider.height() // 2))
         QTest.mouseMove(slider, QPoint(slider.width() // 2, slider.height() // 3))
@@ -245,20 +245,20 @@ class EditingGuiTests(unittest.TestCase):
         self.start_delayed()
         self.assertTrue(self.window.write('touch_controls', False))
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         self.assertEqual(len(self.window.pending_edits), 0)
         self.assertEqual(self.writes(), [('smart_pause', False, None)])
 
     def test_exclusive_refresh_click_uses_neutral_focus_without_scroll_jump(self):
         self.window.show_section('info')
-        self.window.scroll.verticalScrollBar().setValue(0)
+        self.window.scroll_area.verticalScrollBar().setValue(0)
         self.settle()
-        before = self.window.scroll.verticalScrollBar().value()
+        before = self.window.scroll_area.verticalScrollBar().value()
         self.mode = 'block'
         QTest.mouseClick(self.window.refresh_button, Qt.MouseButton.LeftButton)
         self.wait(self.started.is_set)
         self.settle()
-        self.assertEqual(self.window.scroll.verticalScrollBar().value(), before)
+        self.assertEqual(self.window.scroll_area.verticalScrollBar().value(), before)
         self.assertFalse(self.window.controls['smart_pause'].isEnabled())
         self.assertFalse(self.window.write('smart_pause', False))
         self.block.set()
@@ -325,7 +325,7 @@ class EditingGuiTests(unittest.TestCase):
 
     def test_lost_focus_cancels_uncommitted_key_draft_without_phantom_write(self):
         slider = self.window.eq_controls[0]
-        self.window.scroll.ensureWidgetVisible(slider)
+        self.window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         slider.setFocus()
         height = self.window.edit_status.height()
@@ -422,7 +422,7 @@ class EditingGuiTests(unittest.TestCase):
 
     def test_cancelled_mouse_release_never_writes_into_reconnected_session(self):
         slider = self.window.eq_controls[0]
-        self.window.scroll.ensureWidgetVisible(slider)
+        self.window.scroll_area.ensureWidgetVisible(slider)
         self.settle()
         QTest.mousePress(slider, Qt.MouseButton.LeftButton, pos=QPoint(slider.width() // 2, slider.height() // 2))
         QTest.mouseMove(slider, QPoint(slider.width() // 2, slider.height() // 3))

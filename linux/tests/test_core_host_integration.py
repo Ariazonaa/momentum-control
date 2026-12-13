@@ -1,7 +1,5 @@
 import json
 import os
-import select
-import socket
 import subprocess
 import threading
 import time
@@ -90,7 +88,7 @@ class RealCoreHostTests(unittest.TestCase):
 class RealDongleHostTests(unittest.TestCase):
     def _dongle_fixture(self):
         import base64
-        from momentum_control.dongle import DongleProxy, Codec
+        from momentum_control.dongle import DongleProxy
         from momentum_control.models import DongleDevice
         device=DongleDevice('/dev/hidraw10','/dev/hidraw11','/sys/devices/usb1/1-2','identity')
         replacement=DongleDevice('/dev/hidraw12','/dev/hidraw13',device.usb_path,device.identity)
@@ -240,7 +238,7 @@ class RealDongleHostTests(unittest.TestCase):
             self.assertEqual(seen[-1],replacement)
             self.assertEqual(window.dongle_status.device,replacement)
         finally:
-            window.close();wait(lambda:not window.thread.isRunning())
+            window.close();wait(lambda:not window.worker_thread.isRunning())
             window.deleteLater();app.processEvents()
 
     def test_cli_command_reaps_retained_dongle_helper_on_return(self):

@@ -82,7 +82,7 @@ class DongleGuiTests(unittest.TestCase):
         self.block.set()
         self.wait(lambda: not self.window.busy)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
         self.window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
@@ -139,7 +139,7 @@ class DongleGuiTests(unittest.TestCase):
     def test_narrow_window_keeps_connection_and_dongle_actions_visible(self):
         self.window.resize(360, 900)
         self.app.processEvents()
-        self.assertLessEqual(self.window.scroll.widget().width(), self.window.scroll.viewport().width())
+        self.assertLessEqual(self.window.scroll_area.widget().width(), self.window.scroll_area.viewport().width())
 
     def test_codec_and_quality_only_show_reported_values_and_unknown_state_denies_update(self):
         self.assertIn('aptX Adaptive', self.window.dongle_quality_label.text())
@@ -204,7 +204,7 @@ class DongleGuiTests(unittest.TestCase):
         self.assertFalse(self.window.updating)
         self.assertIsNone(self.window.update_plan)
         self.window.close()
-        self.wait(lambda: not self.window.thread.isRunning())
+        self.wait(lambda: not self.window.worker_thread.isRunning())
 
     def test_latest_or_check_error_never_enables_update(self):
         self.available = False
@@ -241,7 +241,7 @@ class DongleGuiTests(unittest.TestCase):
             self.assertTrue(self.window.start_dongle_update())
         self.wait(self.started.is_set)
         self.window.close()
-        self.assertTrue(self.window.thread.isRunning())
+        self.assertTrue(self.window.worker_thread.isRunning())
         self.assertFalse(self.window.closing)
         self.assertFalse(self.window.worker.shutdown.is_set())
         self.assertIn('firmware', self.window.message.text().lower())

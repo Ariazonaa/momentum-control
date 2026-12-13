@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 import math
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ def snapshot_from_dict(value):
             if type(peer) is not dict or set(peer) != {'index','name','connected','is_this_pc','priority'} or type(peer['index']) is not int or type(peer['priority']) is not int or type(peer['name']) is not str or len(peer['name']) > 128 or type(peer['is_this_pc']) is not bool or peer['connected'] is not None and type(peer['connected']) is not bool:
                 raise ValueError('Snapshot peer')
             peers.append(PeerDevice(**peer))
-        mapped = dict(value, settings=dict(settings), eq_bands=tuple(value['eq_bands']), eq_frequencies=tuple(value['eq_frequencies']),
+        mapped: dict[str, Any] = dict(value, settings=dict(settings), eq_bands=tuple(value['eq_bands']), eq_frequencies=tuple(value['eq_frequencies']),
                       eq_range=None if value['eq_range'] is None else tuple(value['eq_range']), writable=frozenset(value['writable']), notes=tuple(value['notes']),
                       choices={key:tuple(items) for key,items in value['choices'].items()}, peers=tuple(peers))
         return Snapshot(**mapped)
@@ -172,7 +173,7 @@ def status_from_dict(device, value):
     actual = DongleDevice(**metadata)
     if actual.usb_path != device.usb_path or actual.identity != device.identity:
         raise ValueError('Foreign observed dongle presentation')
-    mapped = dict(value, firmware=FirmwareVersion.parse(value['firmware']))
+    mapped: dict[str, Any] = dict(value, firmware=FirmwareVersion.parse(value['firmware']))
     mapped.pop('device')
     return DongleStatus(device=actual, **mapped)
 
@@ -185,4 +186,5 @@ def plan_from_dict(device, value):
         raise ValueError('Invalid update digest presentation')
     if value['image_size'] is not None and type(value['image_size']) is not int:
         raise ValueError('Invalid update size presentation')
-    return UpdatePlan(device=device, **dict(value, current=upgrade_from_dict(value['current']), target=FirmwareVersion.parse(value['target'])))
+    mapped: dict[str, Any] = dict(value, current=upgrade_from_dict(value['current']), target=FirmwareVersion.parse(value['target']))
+    return UpdatePlan(device=device, **mapped)

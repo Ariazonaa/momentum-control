@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 import time
 import unicodedata
-from typing import Callable
+from typing import Any, Callable
 
 from .preferences import (AppData, EqPreset, PreferenceError, Preferences,
-                          _atomic_write, _invalid_constant, _parent_directory,
+                          _atomic_write, _exactly, _invalid_constant, _parent_directory,
                           _printable, _read_bounded, _unique_object, _validate_data)
 
 
@@ -98,16 +98,16 @@ def _decode(content: bytes) -> ZoneData:
     try:
         _require(len(content) <= _MAX_BYTES, 'Zone data exceeds size limit')
         document = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
-        _require(type(document) is dict and document.keys() == {'version', 'enabled', 'zones'}, 'Invalid zone schema')
+        _require(_exactly(document, dict) and document.keys() == {'version', 'enabled', 'zones'}, 'Invalid zone schema')
         _require(type(document['version']) is int and document['version'] == 1, 'Unsupported zone version')
-        _require(type(document['zones']) is list and len(document['zones']) <= 16, 'Invalid zone count')
+        _require(_exactly(document['zones'], list) and len(document['zones']) <= 16, 'Invalid zone count')
         zones = []
         for raw in document['zones']:
-            _require(type(raw) is dict and raw.keys() == {'name', 'device_address', 'latitude', 'longitude', 'radius_m', 'preset'},
+            _require(_exactly(raw, dict) and raw.keys() == {'name', 'device_address', 'latitude', 'longitude', 'radius_m', 'preset'},
                      'Invalid zone fields')
             preset = raw['preset']
-            _require(type(preset) is dict and preset.keys() == {'name', 'model', 'frequencies', 'gains'}, 'Invalid zone preset fields')
-            _require(type(preset['frequencies']) is list and type(preset['gains']) is list, 'Invalid zone EQ sequences')
+            _require(_exactly(preset, dict) and preset.keys() == {'name', 'model', 'frequencies', 'gains'}, 'Invalid zone preset fields')
+            _require(_exactly(preset['frequencies'], list) and _exactly(preset['gains'], list), 'Invalid zone EQ sequences')
             zones.append(SoundZone(raw['name'], raw['device_address'], raw['latitude'], raw['longitude'], raw['radius_m'],
                                    EqPreset(preset['name'], preset['model'], tuple(preset['frequencies']), tuple(preset['gains']))))
         data = ZoneData(document['enabled'], tuple(zones))
@@ -186,17 +186,18 @@ class GeoClueProvider:
         self._now = now
         self._wall_now = wall_now
         self._bus_factory = bus_factory
-        self._context = context
-        self._bus = None
-        self._manager = None
-        self._client = None
+        # GLib and D-Bus ship no type information; tests inject their own objects.
+        self._context: Any = context
+        self._bus: Any = None
+        self._manager: Any = None
+        self._client: Any = None
         self._client_path = None
         self._closed = False
         self._session = object()
         self._started = False
         self._start_failed = False
-        self._start_deadline = None
-        self._sample_deadline = None
+        self._start_deadline = 0.0
+        self._sample_deadline = 0.0
         self._source_timestamp = None
         self._fix = None
 
@@ -217,11 +218,11 @@ class GeoClueProvider:
         return self._bus.get_object(_SERVICE, path, introspect=False, follow_name_owner_changes=True)
 
     def _setup(self) -> None:
-        import dbus
+        import dbus  # pyright: ignore[reportMissingImports]
         self._timeout()
         if self._bus_factory is None:
-            from dbus.mainloop.glib import DBusGMainLoop
-            from gi.repository import GLib
+            from dbus.mainloop.glib import DBusGMainLoop  # pyright: ignore[reportMissingImports]
+            from gi.repository import GLib  # pyright: ignore[reportMissingImports]
             self._context = self._context or GLib.MainContext.default()
             self._bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
         else:
@@ -254,14 +255,14 @@ class GeoClueProvider:
         return proxy.Get(interface, name, dbus_interface=_PROPERTIES, timeout=self._timeout())
 
     def _scalar(self, value, minimum: float, maximum: float) -> float:
-        import dbus
+        import dbus  # pyright: ignore[reportMissingImports]
         _require(isinstance(value, (int, float)) and not isinstance(value, (bool, dbus.Boolean)),
                  'Location service returned an invalid number')
         _require(minimum <= value <= maximum and math.isfinite(value), 'Location service returned an invalid number')
         return float(value)
 
     def _timestamp(self, value) -> float:
-        import dbus
+        import dbus  # pyright: ignore[reportMissingImports]
         _require(isinstance(value, (tuple, list)) and len(value) == 2, 'Location timestamp is invalid')
         for item in value:
             _require(isinstance(item, int) and not isinstance(item, (bool, dbus.Boolean)) and 0 <= item < 2**64,
@@ -279,7 +280,7 @@ class GeoClueProvider:
                 return None
             if not self._started:
                 _require(self._now() < self._start_deadline, 'Location permission timed out; check location permissions')
-            for iteration in range(32):
+            for _ in range(32):
                 self._timeout()
                 if not self._context.pending():
                     break

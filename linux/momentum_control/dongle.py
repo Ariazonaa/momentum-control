@@ -2,11 +2,15 @@ import atexit
 from dataclasses import asdict
 from enum import IntEnum
 import threading
+from typing import Any
 
 from .core_proxy import CoreProcess
 from .errors import ControlError, CoreOperationError, DongleError, UpdateError
 from .hidraw import HidAdapter, discover_dongles
 from .models import DongleDevice, DongleStatus, FirmwareVersion, UpgradeVersion, status_from_dict, plan_from_dict, upgrade_from_dict
+
+__all__ = ['Codec', 'ControlError', 'CoreOperationError', 'CoreProcess', 'DongleDevice', 'DongleError', 'DongleProxy', 'DongleStatus',
+           'FirmwareVersion', 'HidAdapter', 'UpdateError', 'UpgradeVersion', 'cancel', 'close', 'discover_dongles', 'read_status', 'set_codec']
 
 
 class Codec(IntEnum):
@@ -22,8 +26,8 @@ class DongleProxy:
     def __init__(self, *, _process_factory=CoreProcess, _adapter_factory=HidAdapter):
         self._process_factory = _process_factory
         self._adapter_factory = _adapter_factory
-        self._process = None
-        self._adapter = None
+        self._process: Any = None  # both come from injectable factories
+        self._adapter: Any = None
         self._device = None
         self._plan = None
         self._operation_lock = threading.Lock()

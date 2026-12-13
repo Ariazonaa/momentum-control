@@ -2,6 +2,8 @@ import contextlib
 import io
 import json
 import unittest
+
+from momentum_control.models import Device, PeerDevice
 from unittest.mock import patch
 
 try:
@@ -37,7 +39,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(errors.getvalue(), 'momentumctl: rejected\n')
 
     def test_devices_and_invalid_calls_are_not_forwarded(self):
-        device = cli.Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
+        device = Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
         with patch.object(cli.control, 'forward', side_effect=AssertionError('must not forward')), \
                 patch.object(cli, 'discover', return_value=[device]), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(['devices']), 0)
@@ -55,7 +57,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())['battery'], 80)
 
     def test_precheck_rejects_what_the_session_cannot_run(self):
-        peer = cli.PeerDevice(1, 'Phone', False, False)
+        peer = PeerDevice(1, 'Phone', False, False)
         snapshot = cli.Snapshot('M4AEBT Black', '3.38.3', 80, {'anc_enabled': True, 'antiwind': 0}, (1.0, 2.0), (90, 325),
                                 frozenset({'anc_enabled', 'antiwind', 'eq', 'connect_peer'}), (), choices={'antiwind': (0, 1)},
                                 peers=(peer,), eq_range=(-6.0, 6.0))
@@ -78,14 +80,14 @@ class CliTests(unittest.TestCase):
                 self.assertIsNone(cli.precheck(args, value, snapshot))
 
     def test_devices_json(self):
-        device = cli.Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
+        device = Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
         output = io.StringIO()
         with patch.object(cli, 'discover', return_value=[device]), contextlib.redirect_stdout(output):
             self.assertEqual(cli.main(['devices', '--json']), 0)
         self.assertEqual(json.loads(output.getvalue())[0]['name'], 'Renamed')
 
     def test_ambiguous_device_rejected(self):
-        device = cli.Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
+        device = Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
         with patch.object(cli, 'discover', return_value=[device, device]), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(['status']), 1)
 

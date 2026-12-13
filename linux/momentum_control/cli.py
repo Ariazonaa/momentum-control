@@ -6,7 +6,7 @@ import sys
 import threading
 
 from . import control
-from .backend import BluetoothClient, ControlError, Device, PeerDevice, Snapshot, discover
+from .backend import BluetoothClient, ControlError, Snapshot, discover
 
 _BOOLEAN = ('anc_enabled', 'adaptive_anc', 'transparency', 'touch_controls', 'smart_pause',
             'on_head_detection', 'auto_answer', 'comfort_call', 'bass_boost',

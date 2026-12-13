@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 import socket
@@ -103,7 +102,7 @@ class CoreProxyTests(unittest.TestCase):
         process = self.child("r=json.loads(sys.stdin.readline())\ntime.sleep(.16)\nprint(json.dumps(dict(v=1,kind='result',id=r['id'],value={})),flush=True)\n", pump=lambda: pumps.append(time.monotonic()))
         process.call('snapshot', {})
         self.assertGreaterEqual(len(pumps), 3)
-        self.assertLess(max(b-a for a,b in zip(pumps,pumps[1:])), .075)
+        self.assertLess(max(b-a for a,b in zip(pumps,pumps[1:],strict=False)), .075)
 
     def test_idle_unsolicited_result_revokes_process(self):
         process=self.child("r=json.loads(sys.stdin.readline())\nprint(json.dumps(dict(v=1,kind='result',id=r['id'],value={})),flush=True)\nprint(json.dumps(dict(v=1,kind='result',id=r['id'],value={})),flush=True)\ntime.sleep(2)\n")
