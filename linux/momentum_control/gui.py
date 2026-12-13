@@ -26,7 +26,7 @@ from .desktop import set_autostart, autostart_enabled, export_diagnostics, _OPER
 from .updates import check_project_release
 from .i18n import translate
 from . import cli as cli_commands
-from . import control
+from .control import ControlServer
 from .quick_panel import QuickPanel
 from .sound_zones import ZoneData, ZoneStore, SoundZone, ZoneTracker, ZoneError
 
@@ -1008,7 +1008,7 @@ class MainWindow(QMainWindow):
         self.control_server = None
         if default_services:
             try:
-                self.control_server = control.ControlServer(self.control_request)
+                self.control_server = ControlServer(self.control_request)
             except OSError:
                 self.control_server = None
         self.render_navigation()

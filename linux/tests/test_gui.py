@@ -1,16 +1,20 @@
 import os
+import socket
 import subprocess
 import sys
+import tempfile
 from copy import deepcopy
 import threading
 import time
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
+from momentum_control import control
 try:
     from momentum_control.gui import MainWindow
 except ImportError:
@@ -188,6 +192,34 @@ raise SystemExit(gui.main(['momentum-control']))
         self.assertTrue(any(call[0] == 'write' and call[1] == 'anc_enabled' and call[2] is False for call in self.calls))
         self.assertEqual(sum(1 for call in self.calls if call[0] == 'create'), creates)
         self.assertIs(self.window.snapshot.settings['anc_enabled'], False)
+
+    def test_default_start_builds_the_window_and_serves_momentumctl(self):
+        # The installed app passes no discover/client_factory; only then is the control server started (GitHub #18).
+        client_factory = self.window.worker.client_factory
+        self.window.close()
+        self.wait(lambda: not self.window.thread.isRunning())
+        with tempfile.TemporaryDirectory() as directory:
+            with patch('momentum_control.backend.discover', lambda cancelled=None: [self.device]), \
+                    patch('momentum_control.backend.BluetoothClient', client_factory), \
+                    patch.dict(os.environ, {'XDG_RUNTIME_DIR': directory}):
+                self.window = MainWindow(dongle_services=SimpleNamespace(discover=lambda: [], close=lambda: None),
+                    config_root=os.path.join(directory, 'config'),
+                    autostart_path=os.path.join(directory, 'autostart', 'app.desktop'),
+                    launcher_path=os.path.join(directory, 'bin', 'momentum-control'),
+                    tray_available=lambda: False)
+                self.window.show()
+                self.wait(lambda: self.window.device_picker.count() == 1 and not self.window.busy)
+                if hasattr(socket, 'AF_UNIX') and hasattr(socket, 'SO_PEERCRED'):
+                    self.assertIsNotNone(self.window.control_server)
+                    self.connect()
+                    replies = []
+                    thread = threading.Thread(target=lambda: replies.append(control.forward(['status'])), daemon=True)
+                    thread.start()
+                    self.wait(lambda: not thread.is_alive())
+                    self.assertEqual(replies[0][0], 0, replies)
+                self.window.force_quit = True
+                self.window.close()
+                self.wait(lambda: not self.window.thread.isRunning())
 
     def test_forwarding_falls_back_without_a_gui_session(self):
         self.assertEqual(self.forward(['status']), {'fallback': True})
