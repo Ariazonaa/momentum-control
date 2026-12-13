@@ -90,7 +90,7 @@ jobs:
     needs: linux-desktop
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -138,3 +138,17 @@ jobs:
           latest/install.sh
           /usr/bin/python3 -B ./update_check.py Momentum4Control-0.0.0-ci-linux-x64.tar.gz 0.0.0-ci
           /usr/bin/python3 -B ./start_check.py
+      # linux-desktop runs the tests with one pinned PySide6; here they meet the Python and Qt versions people really have.
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - name: Complete Linux tests as a normal user
+        run: |
+          set -eu
+          useradd -m tester
+          cp -r source /home/tester/source
+          cp -r momentum-control-linux-0.0.0-ci/core /home/tester/source/linux/core
+          chown -R tester: /home/tester/source
+          cd /home/tester/source
+          runuser -u tester -- env HOME=/home/tester QT_QPA_PLATFORM=offscreen PYTHONPATH=linux \
+            /usr/bin/python3 -m unittest discover -s linux/tests
