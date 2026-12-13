@@ -1560,10 +1560,17 @@ class MainWindow(QMainWindow):
         else:
             text = self.tr('Up to date:') + f' {__version__}'
         self.release_label.setText(text)
+        self.reveal_app_update()
+
+    def reveal_app_update(self):
+        # The button sits at the end of the settings, usually below the visible part.
+        if self.page_kind == 'settings' and not self.app_update_button.isHidden():
+            QTimer.singleShot(0, self, lambda: self.scroll.ensureWidgetVisible(self.app_update_button))
 
     def open_app_update(self):
         self.open_window()
         self.show_settings()
+        self.reveal_app_update()
 
     def start_app_update(self):
         if self.project_release is None or self.update_prefix is None:

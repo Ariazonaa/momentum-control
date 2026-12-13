@@ -228,6 +228,7 @@
                                 Visibility="{x:Bind ViewModel.Settings.HasUpdateLink, Mode=OneWay}" />
                         </StackPanel>
                         <Button
+                            x:Name="UpdateButton"
                             Command="{x:Bind ViewModel.Settings.InstallUpdateCommand}"
                             Content="{loc:Loc Key=UpdateNow}"
                             Style="{ThemeResource AccentButtonStyle}"

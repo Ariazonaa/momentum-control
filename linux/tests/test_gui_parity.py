@@ -112,6 +112,7 @@ class ParityGuiTests(unittest.TestCase):
         self.window.tray.showMessage.assert_called_once()
         self.window.open_app_update()
         self.assertEqual(self.window.page_kind, 'settings')
+        self.wait(lambda: not self.window.app_update_button.visibleRegion().isEmpty())
 
     def test_failed_update_keeps_app_session_and_retry(self):
         def failing(release, prefix, progress, cancelled):
