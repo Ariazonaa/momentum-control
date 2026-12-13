@@ -134,7 +134,7 @@ jobs:
         run: |
           set -eu
           mkdir latest
-          tar -xzf latest-release.tar.gz -C latest
-          latest/*/install.sh
+          tar -xzf latest-release.tar.gz -C latest --strip-components=1
+          latest/install.sh
           /usr/bin/python3 -B ./update_check.py Momentum4Control-0.0.0-ci-linux-x64.tar.gz 0.0.0-ci
           /usr/bin/python3 -B ./start_check.py
