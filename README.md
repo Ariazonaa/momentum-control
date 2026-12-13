@@ -189,7 +189,8 @@ was taken (command IDs, payload formats, value ranges), no program code, text or
 ## Contributing
 
 Issues and pull requests are welcome — bug reports, hardware findings, translations or code. There are a couple of
-ground rules (interface facts only, no manufacturer material) in [CONTRIBUTING.md](CONTRIBUTING.md).
+ground rules (interface facts only, no manufacturer material) in [CONTRIBUTING.md](CONTRIBUTING.md). If you use AI,
+see [AI_POLICY.md](AI_POLICY.md).
 
 ## License
 

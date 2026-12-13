@@ -20,5 +20,12 @@ The app only ever sends commands from `Momentum4.Protocol/Catalog/CommandCatalog
 hardware. Anything that can take the headset offline (`0x06xx` unknowns, DFU, factory reset, deleting pairings) stays
 `Blocked`. A test checks the command catalog against the captures under `tests/CapturedPackets/`.
 
+## Using AI
+
+AI-assisted contributions are welcome. The rules, including what to say in the pull
+request, are in [AI_POLICY.md](AI_POLICY.md).
+
+## License
+
 By contributing, you confirm your contribution is your own work and that you may submit it under the project's MIT
 license.
