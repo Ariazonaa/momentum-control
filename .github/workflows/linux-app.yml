@@ -1,21 +1,43 @@
 name: Linux companion
 
+# release.yml calls this workflow and publishes only when it passes. No path filters: a skipped check looks like a passed one.
 on:
   push:
     branches: [main]
-    paths: ['linux/**', 'src/Momentum4.Core*/**', 'src/Momentum4.Protocol/**', 'tests/Momentum4.Core*/**', 'tests/Momentum4.Protocol.Tests/**', 'Directory.*.props', 'global.json', '.github/workflows/linux-app.yml']
   pull_request:
-    paths: ['linux/**', 'src/Momentum4.Core*/**', 'src/Momentum4.Protocol/**', 'tests/Momentum4.Core*/**', 'tests/Momentum4.Protocol.Tests/**', 'Directory.*.props', 'global.json', '.github/workflows/linux-app.yml']
+  workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: "47 4 * * 1" # Arch and Fedora move on without a commit here
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-app-${{ github.ref }}
-  cancel-in-progress: true
+  group: linux-app-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  static:
+    name: Static checks (ruff, pyright)
+    # GitHub only: Gitea falls back to these workflows for mirrored commits without .gitea/, where choco, upload-artifact@v4 etc. are missing.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # A clean environment without dbus/gi, which have no type information; pyproject.toml holds the rules.
+      - name: Install pinned tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet ruff==0.17.7 pyright==1.1.414 PySide6==6.11.2
+      - name: Lint
+        run: |
+          "$RUNNER_TEMP/tools/bin/ruff" check --output-format github
+      - name: Types
+        run: |
+          "$RUNNER_TEMP/tools/bin/pyright" --pythonpath "$RUNNER_TEMP/tools/bin/python"
+
   linux-desktop:
     # GitHub only: Gitea falls back to these workflows for mirrored commits without .gitea/, where choco, upload-artifact@v4 etc. are missing.
     if: github.server_url == 'https://github.com'
@@ -50,6 +72,12 @@ jobs:
           sh -n linux/build.sh linux/install.sh linux/uninstall.sh linux/package.sh
       - name: Pack release archive
         run: ./linux/package.sh 0.0.0-ci "$RUNNER_TEMP/dist"
+      - name: Add the checks and the latest release for the update test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp linux/tests/start_check.py linux/tests/update_check.py "$RUNNER_TEMP/dist/"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-linux-x64.tar.gz' --output "$RUNNER_TEMP/dist/latest-release.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-archive
@@ -96,5 +124,17 @@ jobs:
           "$app/core/momentum-core-host" --version
           "$HOME/.local/bin/momentumctl" --help
           timeout 15s /usr/bin/python3 -B ./smoke.py "$app" --expected-version 0.0.0-ci
+          /usr/bin/python3 -B ../start_check.py
           ./uninstall.sh
           test ! -e "$app"
+      # People on the latest release have to be able to update to this build from inside the app.
+      - name: Update from the latest release
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -eu
+          mkdir latest
+          tar -xzf latest-release.tar.gz -C latest
+          latest/*/install.sh
+          /usr/bin/python3 -B ./update_check.py Momentum4Control-0.0.0-ci-linux-x64.tar.gz 0.0.0-ci
+          /usr/bin/python3 -B ./start_check.py

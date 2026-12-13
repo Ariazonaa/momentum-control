@@ -1,35 +1,58 @@
 # Build and tests on GitHub-hosted runners.
 #   - linux:   Protocol and Core tests (net10.0, cross-platform) on ubuntu-latest.
 #   - windows: the full solution incl. the WinUI app and Bluetooth layer on windows-latest:
-#              all tests, format check, vulnerable-package check and the Native AOT build.
-# The release artifacts (setup.exe + portable.zip) are built by release.yml on a v* tag / dispatch.
+#              all tests, format check, vulnerable-package check, the Native AOT build and a real start of the built app.
+#   - scripts: workflows and shell/PowerShell scripts.
+# release.yml calls this workflow and publishes only when it passes. No path filters: a skipped check looks like a passed one.
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+  workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # finds newly reported vulnerable packages and runner changes without a commit
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
 jobs:
+  scripts:
+    name: Workflows and scripts
+    # GitHub only: Gitea falls back to these workflows for mirrored commits without .gitea/, where choco, upload-artifact@v4 etc. are missing.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Workflows (actionlint, with shellcheck for run steps)
+        env:
+          ACTIONLINT: actionlint_1.7.12_linux_amd64.tar.gz
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/$ACTIONLINT" "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$ACTIONLINT"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$ACTIONLINT" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$ACTIONLINT" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: Shell scripts (shellcheck)
+        run: shellcheck linux/*.sh
+      - name: PowerShell scripts (PSScriptAnalyzer)
+        shell: pwsh
+        run: |
+          $findings = Invoke-ScriptAnalyzer -Path tools -Recurse -Severity Error, ParseError
+          $findings | Format-Table -AutoSize | Out-String -Width 200
+          if ($findings) { exit 1 }
+
   linux:
     name: Tests Protocol + Core (Linux)
     # GitHub only: Gitea falls back to these workflows for mirrored commits without .gitea/, where choco, upload-artifact@v4 etc. are missing.
@@ -77,3 +100,8 @@ jobs:
 
       - name: Native AOT build
         run: .\tools\publish-app.ps1 -Output "${{ github.workspace }}\publish\Momentum4Control"
+
+      - name: Start the built app
+        shell: pwsh
+        timeout-minutes: 5
+        run: .\tools\start-check.ps1 -App "${{ github.workspace }}\publish\Momentum4Control\Momentum4Control.exe"
