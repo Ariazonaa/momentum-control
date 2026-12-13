@@ -1,7 +1,8 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import platform
 import selectors
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 ENDPOINT = 'https://api.github.com/repos/Ariazonaa/momentum-control/releases/latest'
 TAG_ROOT = 'https://github.com/Ariazonaa/momentum-control/releases/tag/'
 MAX_BYTES = 256 * 1024
+MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 
 
 class ReleaseError(ValueError):
@@ -21,9 +23,37 @@ class ReleaseError(ValueError):
 
 
 @dataclass(frozen=True)
+class ReleaseAsset:
+    name: str
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True)
 class ProjectRelease:
     tag: str
     url: str
+    asset: ReleaseAsset | None = None
+
+
+def _archive_asset(tag, name, size, sha256):
+    """The archive for this machine, or None when it is not exactly what a release of this project provides."""
+    architecture = {'x86_64': 'x64', 'aarch64': 'arm64'}.get(platform.machine())
+    if (architecture is None or re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag, re.ASCII) is None
+            or name != f'Momentum4Control-{tag[1:]}-linux-{architecture}.tar.gz'
+            or type(size) is not int or not 0 < size <= MAX_ARCHIVE_BYTES
+            or type(sha256) is not str or re.fullmatch(r'[0-9a-f]{64}', sha256, re.ASCII) is None):
+        return None
+    return ReleaseAsset(name, size, sha256)
+
+
+def _find_asset(tag, assets):
+    for entry in assets if type(assets) is list else ():
+        if type(entry) is dict and type(entry.get('digest')) is str and entry['digest'].startswith('sha256:'):
+            asset = _archive_asset(tag, entry.get('name'), entry.get('size'), entry['digest'].removeprefix('sha256:'))
+            if asset is not None:
+                return asset
+    return None
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -84,7 +114,7 @@ def _fetch_release(cancelled=None) -> ProjectRelease:
         url = TAG_ROOT + tag
         if 'html_url' in document and document['html_url'] != url:
             raise ReleaseError('Invalid project release URL')
-        return ProjectRelease(tag, url)
+        return ProjectRelease(tag, url, _find_asset(tag, document.get('assets')))
     except ReleaseError:
         raise
     except (HTTPError, URLError, OSError, ValueError, RecursionError) as error:
@@ -93,14 +123,21 @@ def _fetch_release(cancelled=None) -> ProjectRelease:
 
 def _release_result(data):
     document = json.loads(data, object_pairs_hook=_object)
-    if type(document) is not dict or set(document) != {'tag', 'url'}:
+    if type(document) is not dict or not {'tag', 'url'} <= set(document) <= {'tag', 'url', 'asset'}:
         raise ReleaseError('Invalid project release result')
     tag = document['tag']
     if type(tag) is not str or re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', tag, re.ASCII) is None:
         raise ReleaseError('Invalid project release tag')
     if document['url'] != TAG_ROOT + tag:
         raise ReleaseError('Invalid project release URL')
-    return ProjectRelease(tag, document['url'])
+    asset = None
+    if 'asset' in document:
+        fields = document['asset']
+        if type(fields) is dict and set(fields) == {'name', 'size', 'sha256'}:
+            asset = _archive_asset(tag, **fields)
+        if asset is None:
+            raise ReleaseError('Invalid project release archive')
+    return ProjectRelease(tag, document['url'], asset)
 
 
 def check_project_release(cancelled=None) -> ProjectRelease:
@@ -161,7 +198,10 @@ def check_project_release(cancelled=None) -> ProjectRelease:
 if __name__ == '__main__':
     try:
         release = _fetch_release()
-        print(json.dumps({'tag': release.tag, 'url': release.url}, separators=(',', ':')))
+        fields = {'tag': release.tag, 'url': release.url}
+        if release.asset is not None:
+            fields['asset'] = asdict(release.asset)
+        print(json.dumps(fields, separators=(',', ':')))
     except Exception:
         print('{"error":"failed"}')
         sys.exit(1)

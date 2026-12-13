@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Momentum4.App.ViewModels;
@@ -19,6 +20,14 @@ public sealed partial class MainWindow : Window
         {
             _inspector ??= CreateInspector();
             _inspector.Activate();
+        };
+        viewModel.Settings.PropertyChanged += (_, e) =>
+        {
+            // Der Knopf erscheint am Ende der Einstellungen, meist unterhalb des sichtbaren Bereichs.
+            if (e.PropertyName == nameof(SettingsViewModel.CanInstallUpdate) && viewModel.Settings.CanInstallUpdate)
+            {
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => UpdateButton.StartBringIntoView());
+            }
         };
         AppWindow.Resize(new Windows.Graphics.SizeInt32(460, 780));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "App.ico"));

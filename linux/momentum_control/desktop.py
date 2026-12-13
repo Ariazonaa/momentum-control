@@ -18,7 +18,7 @@ _NUMERIC_SETTINGS = {'anc_strength': 100, 'transparency_level': 100, 'antiwind':
                      'auto_power_off': 65535, 'sidetone': 5}
 _SETTING_NAMES = _BOOLEAN_SETTINGS | _NUMERIC_SETTINGS.keys()
 _OPERATION_NAMES = frozenset(('discover', 'connect', 'refresh', 'write', 'mode', 'dongle-status', 'dongle-codec', 'dongle-check', 'dongle-update', 'close',
-                              'poll', 'preset', 'rename', 'connect-peer', 'project-release', 'location-sample', 'reconnect'))
+                              'poll', 'preset', 'rename', 'connect-peer', 'project-release', 'project-update', 'location-sample', 'reconnect'))
 _STATUS_NAMES = frozenset(('ok', 'failed', 'cancelled'))
 
 

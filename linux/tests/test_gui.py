@@ -148,6 +148,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QWidget
 from momentum_control import gui
 class ProbeWindow(QWidget):
+    restart_requested = False
     def show_startup(self, minimized=False):
         assert not minimized
         self.show()

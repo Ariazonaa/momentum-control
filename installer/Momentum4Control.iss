@@ -92,6 +92,18 @@ Filename: "{app}\{#AppExe}"; Description: "{#AppName} jetzt starten"; Flags: now
 Filename: "{cmd}"; Parameters: "/C taskkill /IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "KillApp"
 
 [Code]
+// Updater der App: /RESTARTAPP=<Pfad der Exe> startet sie nach dem stillen Setup wieder. DeinitializeSetup läuft auch nach
+// einem gescheiterten Setup – sonst wäre die App nach einem Fehler einfach weg.
+procedure DeinitializeSetup();
+var
+  AppPath: String;
+  ResultCode: Integer;
+begin
+  AppPath := ExpandConstant('{param:RESTARTAPP|}');
+  if (AppPath <> '') and FileExists(AppPath) then
+    Exec(AppPath, '', ExtractFileDir(AppPath), SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
 // Die App sitzt ohne sichtbares Fenster im Infobereich; der Restart Manager (CloseApplications) bekommt sie so nicht
 // zuverlässig beendet und Setup scheitert dann an gesperrten Dateien. PrepareToInstall läuft vor der Prüfung auf
 // verwendete Dateien, deshalb werden App und Kommandozeile hier direkt beendet.

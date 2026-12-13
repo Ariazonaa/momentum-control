@@ -4,12 +4,13 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+import time
+from unittest.mock import Mock, patch
 import unittest
 from PySide6.QtCore import Qt
 import test_gui as fixtures
 from momentum_control.preferences import AppData, Preferences, PreferenceStore, EqPreset, PreferenceError
-from momentum_control.updates import ProjectRelease
+from momentum_control.updates import ProjectRelease, ReleaseAsset
 
 
 class ParityGuiTests(unittest.TestCase):
@@ -78,6 +79,89 @@ class ParityGuiTests(unittest.TestCase):
         self.assertIs(self.window.worker.client, client)
         self.assertIs(self.window.snapshot, snapshot)
         self.assertIn('failed', self.window.release_label.text().lower())
+
+    def offer_update(self, installer):
+        asset = ReleaseAsset('Momentum4Control-9.0.0-linux-x64.tar.gz', 1, 'ab' * 32)
+        self.window.update_prefix = Path('/prefix')
+        self.window.worker.app_installer = installer
+        self.window.worker.release_checker = lambda cancelled=None: ProjectRelease('v9.0.0', 'https://github.com/Ariazonaa/momentum-control/releases/tag/v9.0.0', asset)
+        with patch('momentum_control.gui.__version__', '1.4.0'):
+            self.assertTrue(self.window.submit('project-release'))
+            self.wait(lambda: not self.window.busy)
+
+    def test_update_installs_on_click_and_restarts(self):
+        calls = []
+        self.offer_update(lambda release, prefix, progress, cancelled: (progress(40), calls.append((release.tag, prefix))))
+        self.assertFalse(self.window.app_update_button.isHidden())
+        self.assertIn('9.0.0', self.window.release_label.text())
+        self.assertEqual(calls, [])
+        self.window.app_update_button.click()
+        self.wait(lambda: not self.window.thread.isRunning())
+        self.assertEqual(calls, [('v9.0.0', Path('/prefix'))])
+        self.assertTrue(self.window.restart_requested)
+
+    def test_automatic_check_announces_an_update_once_in_the_tray(self):
+        self.window.tray = Mock(isVisible=lambda: True)
+        self.offer_update(None)
+        self.window.tray.showMessage.assert_not_called()
+        self.window.preferences = replace(self.window.preferences, check_app_updates=True)
+        self.window.project_checked = False
+        with patch('momentum_control.gui.__version__', '1.4.0'):
+            self.window.background_tick()
+            self.wait(lambda: not self.window.busy)
+        self.window.tray.showMessage.assert_called_once()
+        self.window.open_app_update()
+        self.assertEqual(self.window.page_kind, 'settings')
+        self.wait(lambda: not self.window.app_update_button.visibleRegion().isEmpty())
+
+    def test_failed_update_keeps_app_session_and_retry(self):
+        def failing(release, prefix, progress, cancelled):
+            raise RuntimeError('Installation refused: modified file')
+        self.offer_update(failing)
+        client = self.window.worker.client
+        self.window.app_update_button.click()
+        self.wait(lambda: not self.window.busy)
+        self.assertIs(self.window.worker.client, client)
+        self.assertIsNotNone(self.window.snapshot)
+        self.assertFalse(self.window.restart_requested)
+        self.assertIn('modified file', self.window.release_label.text())
+        self.assertFalse(self.window.app_update_button.isHidden())
+        self.assertTrue(self.window.app_update_button.isEnabled())
+
+    def test_download_can_be_cancelled_but_installation_cannot(self):
+        stage = {}
+        def installer(release, prefix, progress, cancelled):
+            progress(10)
+            while not stage.get('install'):
+                if cancelled():
+                    raise RuntimeError('Update cancelled')
+                time.sleep(.005)
+            progress(None)
+            while not stage.get('finish'):
+                time.sleep(.005)
+            raise RuntimeError('stop here')
+        self.offer_update(installer)
+        self.window.app_update_button.click()
+        self.wait(lambda: '10' in self.window.release_label.text())
+        self.assertTrue(self.window.app_update_cancel.isEnabled())
+        self.window.app_update_cancel.click()
+        self.wait(lambda: not self.window.busy)
+        self.assertIn('cancelled', self.window.release_label.text())
+        self.window.app_update_button.click()
+        self.wait(lambda: '10' in self.window.release_label.text())
+        stage['install'] = True
+        self.wait(lambda: not self.window.app_update_cancel.isEnabled())
+        stage['finish'] = True
+        self.wait(lambda: not self.window.busy)
+
+    def test_unmanaged_copy_only_gets_the_link(self):
+        self.offer_update(None)
+        self.window.update_prefix = None
+        with patch('momentum_control.gui.__version__', '1.4.0'):
+            self.assertTrue(self.window.submit('project-release'))
+            self.wait(lambda: not self.window.busy)
+        self.assertTrue(self.window.app_update_button.isHidden())
+        self.assertIn('releases/tag/v9.0.0', self.window.release_label.text())
 
     def test_preset_single_curve_and_exact_topology_guard(self):
         self.assertTrue(hasattr(self.window, 'preset_picker'))

@@ -227,6 +227,16 @@
                                 Content="{loc:Loc Key=OpenRelease}"
                                 Visibility="{x:Bind ViewModel.Settings.HasUpdateLink, Mode=OneWay}" />
                         </StackPanel>
+                        <Button
+                            x:Name="UpdateButton"
+                            Command="{x:Bind ViewModel.Settings.InstallUpdateCommand}"
+                            Content="{loc:Loc Key=UpdateNow}"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Visibility="{x:Bind ViewModel.Settings.CanInstallUpdate, Mode=OneWay}" />
+                        <Button
+                            Command="{x:Bind ViewModel.Settings.CancelUpdateCommand}"
+                            Content="{loc:Loc Key=UpdateCancel}"
+                            Visibility="{x:Bind ViewModel.Settings.IsDownloadingUpdate, Mode=OneWay}" />
                     </StackPanel>
                 </Border>
                 <Button Command="{x:Bind ViewModel.ToggleSettingsCommand}" Content="{loc:Loc Key=Back}" />
