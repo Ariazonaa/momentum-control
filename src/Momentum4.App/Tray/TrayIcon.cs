@@ -27,6 +27,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     private const uint WmLButtonDblClk = 0x0203;
     private const uint NinSelect = 0x0400;
     private const uint NinKeySelect = 0x0401;
+    private const uint NinBalloonUserClick = 0x0405;
 
     private const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
     private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04, NifInfo = 0x10, NifShowTip = 0x80;
@@ -82,6 +83,9 @@ internal sealed unsafe partial class TrayIcon : IDisposable
 
     /// <summary>Rechtsklick: der Besitzer baut das Menü und ruft <see cref="ShowMenu"/>.</summary>
     public event EventHandler? MenuRequested;
+
+    /// <summary>Klick auf den zuletzt gezeigten Hinweis (<see cref="ShowBalloon"/>).</summary>
+    public event EventHandler? BalloonClicked;
 
     public void SetTooltip(string text)
     {
@@ -211,6 +215,9 @@ internal sealed unsafe partial class TrayIcon : IDisposable
                     return 0;
                 case WmContextMenu:
                     MenuRequested?.Invoke(this, EventArgs.Empty);
+                    return 0;
+                case NinBalloonUserClick:
+                    BalloonClicked?.Invoke(this, EventArgs.Empty);
                     return 0;
             }
 

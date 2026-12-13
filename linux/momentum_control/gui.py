@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 
 from .preferences import AppData, Preferences, EqPreset, PreferenceStore, PreferenceError, _validate_data
 from .desktop import set_autostart, autostart_enabled, export_diagnostics, _OPERATION_NAMES
+from . import __version__
+from .self_update import install_release, installed_prefix, is_newer, restart
 from .updates import check_project_release
 from .i18n import translate
 from . import cli as cli_commands
@@ -117,6 +119,7 @@ class Worker(QObject):
     completed = Signal(object, object, str)
     progress = Signal(str, int)
     connection_lost = Signal(int, str)
+    update_progress = Signal(object)
 
     def __init__(self, discover: Callable, client_factory: Callable, dongle_services=None, release_checker=None, location_provider_factory=None, clock=None):
         super().__init__()
@@ -124,6 +127,8 @@ class Worker(QObject):
         self.client_factory = client_factory
         self.dongle_services = dongle_services
         self.release_checker = release_checker or check_project_release
+        self.app_installer = install_release
+        self.update_cancelled = threading.Event()
         self.location_provider_factory = location_provider_factory
         self.location_provider = None
         self.location_provider_generation = 0
@@ -223,6 +228,9 @@ class Worker(QObject):
                 result = self.location_provider.sample()
             elif request.action == 'project-release':
                 result = self.release_checker(cancelled=self.shutdown.is_set)
+            elif request.action == 'project-update':
+                release, prefix = request.payload
+                self.app_installer(release, prefix, self.update_progress.emit, lambda: self.shutdown.is_set() or self.update_cancelled.is_set())
             elif request.action == 'reconnect':
                 self.headset_generation = request.generation
                 devices = self.discover(cancelled=self.shutdown)
@@ -325,7 +333,7 @@ class Worker(QObject):
             if request.action == 'mode':
                 error = f'Noise mode incomplete: {error}'
             try:
-                if not request.action.startswith('dongle-') and request.action not in ('project-release', 'location-sample'):
+                if not request.action.startswith('dongle-') and request.action not in ('project-release', 'project-update', 'location-sample'):
                     self.close_client()
             except Exception as close_error:
                 error += f'; closing connection: {close_error}'
@@ -636,6 +644,11 @@ class MainWindow(QMainWindow):
         self.last_refresh = self.clock()
         self.last_reconnect = float('-inf')
         self.project_checked = False
+        self.project_release = None
+        self.announce_release = False
+        self.update_prefix = installed_prefix()
+        self.restart_requested = False
+        self.restart_minimized = False
         self.force_quit = False
         self.events = deque(maxlen=2000)
         self.request_started = self.clock()
@@ -997,6 +1010,7 @@ class MainWindow(QMainWindow):
         self.location_cleanup_requested.connect(self.worker.close_location)
         self.worker.completed.connect(self.completed)
         self.worker.progress.connect(self.dongle_progress)
+        self.worker.update_progress.connect(self.app_update_progress)
         self.worker.connection_lost.connect(self.connection_lost)
         self.thread.started.connect(self.worker.start_idle_pump)
         self.thread.finished.connect(self.worker.deleteLater)
@@ -1016,6 +1030,7 @@ class MainWindow(QMainWindow):
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         self.quick_panel = QuickPanel(self)
         self.tray.activated.connect(self.tray_activated)
+        self.tray.messageClicked.connect(self.open_app_update)
         self.tray_menu = QMenu(self)
         self.tray_menu.addAction(self.tr('Open'), self.open_window)
         self.tray_mode_actions = {}
@@ -1448,8 +1463,16 @@ class MainWindow(QMainWindow):
         self.release_button = QPushButton(self.tr('Check project release'))
         self.release_button.clicked.connect(lambda: self.submit('project-release'))
         maintenance.addWidget(self.release_button)
-        self.release_label = self.label('Check Linux and Windows releases. Download and install Linux updates manually.', muted=True)
+        self.release_label = self.label('Checks the GitHub releases of this project.', muted=True)
         maintenance.addWidget(self.release_label)
+        self.app_update_button = QPushButton(self.tr('Update now'))
+        self.app_update_button.clicked.connect(self.start_app_update)
+        self.app_update_button.hide()
+        maintenance.addWidget(self.app_update_button)
+        self.app_update_cancel = QPushButton(self.tr('Cancel'))
+        self.app_update_cancel.clicked.connect(self.cancel_app_update)
+        self.app_update_cancel.hide()
+        maintenance.addWidget(self.app_update_cancel)
         self.export_button = QPushButton(self.tr('Export redacted diagnostics'))
         self.export_button.clicked.connect(self.export_diagnostic_file)
         maintenance.addWidget(self.export_button)
@@ -1517,6 +1540,54 @@ class MainWindow(QMainWindow):
             return False
         self.render_preferences()
         return True
+
+    def show_project_release(self, release):
+        self.project_release = release
+        self.app_update_button.hide()
+        if release is None:
+            self.release_label.setText(self.tr('Project release check failed.'))
+            return
+        newer = is_newer(release.tag, __version__)
+        installable = bool(newer) and release.asset is not None and self.update_prefix is not None
+        self.app_update_button.setVisible(installable)
+        if installable:
+            text = self.tr('New version available:') + f' {release.tag.removeprefix("v")}\n{release.url}'
+            if self.announce_release and self.tray.isVisible():
+                self.tray.showMessage('Momentum Control', self.tr('New version available:') + f' {release.tag.removeprefix("v")}')
+        elif newer is not False:
+            text = (self.tr('Linux and Windows project release:') + f' {release.tag}\n{release.url}\n'
+                    + self.tr('Download the Linux archive for your architecture and install it manually.'))
+        else:
+            text = self.tr('Up to date:') + f' {__version__}'
+        self.release_label.setText(text)
+
+    def open_app_update(self):
+        self.open_window()
+        self.show_settings()
+
+    def start_app_update(self):
+        if self.project_release is None or self.update_prefix is None:
+            return
+        self.worker.update_cancelled.clear()
+        if self.submit('project-update', payload=(self.project_release, self.update_prefix)):
+            self.app_update_button.hide()
+            self.app_update_cancel.show()
+            self.app_update_cancel.setEnabled(True)
+            self.app_update_progress(0)
+
+    def cancel_app_update(self):
+        self.app_update_cancel.setEnabled(False)
+        self.worker.update_cancelled.set()
+
+    @Slot(object)
+    def app_update_progress(self, percent):
+        if self.active_request is None or self.active_request.action != 'project-update':
+            return
+        if percent is None:
+            self.app_update_cancel.setEnabled(False)
+            self.release_label.setText(self.tr('Installing update…'))
+        else:
+            self.release_label.setText(self.tr('Downloading update…') + f' {percent} %')
 
     def show_settings(self):
         self.cancel_manual_location()
@@ -1668,6 +1739,7 @@ class MainWindow(QMainWindow):
         if self.sample_location_if_due(now):
             return
         if self.preferences.check_app_updates and not self.project_checked:
+            self.announce_release = True
             self.submit('project-release')
             return
         if self.snapshot is None:
@@ -2176,9 +2248,22 @@ class MainWindow(QMainWindow):
             self.preset_notice.setText(self.tr('Preset change incomplete; refresh before continuing.') if error else self.tr('Full curve applied and verified.'))
             self.preset_notice.show()
         if request.action == 'project-release':
-            self.release_label.setText(self.tr('Project release check failed.') if error else
-                self.tr('Linux and Windows project release:') + f' {result.tag}\n{result.url}\n' + self.tr('Download the Linux archive for your architecture and install it manually.'))
+            self.show_project_release(None if error else result)
+            self.announce_release = False
             self.update_enabled()
+            return
+        if request.action == 'project-update':
+            self.app_update_cancel.hide()
+            if error:
+                self.release_label.setText(self.tr('Update failed. The current version keeps running.') + f'\n{error}\n{request.payload[0].url}')
+                self.app_update_button.show()
+                self.update_enabled()
+                return
+            self.release_label.setText(self.tr('Update installed. Restarting…'))
+            self.restart_minimized = not self.isVisible()
+            self.restart_requested = True
+            self.force_quit = True
+            self.close()
             return
         if request.action in ('write', 'mode'):
             key = self.edit_key(request)
@@ -2530,6 +2615,7 @@ class MainWindow(QMainWindow):
         self.set_enabled(self.name_editor, ready and self.snapshot is not None and 'rename' in self.snapshot.writable)
         self.set_enabled(self.peer_button, ready and self.peer_ready())
         self.set_enabled(self.release_button, ready)
+        self.set_enabled(self.app_update_button, ready)
         self.set_enabled(self.export_button, ready and self.snapshot is not None)
         self.set_enabled(self.settings_button, not self.updating and not self.closing)
         self.set_enabled(self.zones_button, not self.updating and not self.closing)
@@ -2647,4 +2733,7 @@ def main(argv=None, minimized=False):
     app.setDesktopFileName('momentum-control')
     window = MainWindow()
     window.show_startup(minimized=minimized)
-    return app.exec()
+    code = app.exec()
+    if window.restart_requested:
+        restart(window.update_prefix, window.restart_minimized)
+    return code

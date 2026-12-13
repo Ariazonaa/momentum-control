@@ -5,9 +5,11 @@ using System.Diagnostics;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Momentum4.App.Localization;
 using Momentum4.App.Settings;
 using Momentum4.Core.State;
+using Momentum4.Core.Updates;
 
 namespace Momentum4.App.ViewModels;
 
@@ -62,7 +64,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasUpdateLink { get; set; }
 
+    /// <summary>„Jetzt aktualisieren“ anbieten: neuere Version mit prüfbarem Setup und eine Kopie, die sich selbst ersetzen kann.</summary>
+    [ObservableProperty]
+    public partial bool CanInstallUpdate { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDownloadingUpdate { get; set; }
+
     private string _updateUrl = string.Empty;
+    private AppSetup? _updateSetup;
+    private CancellationTokenSource? _updateCancellation;
+
+    /// <summary>Beendet die App, nachdem das Setup gestartet ist (gesetzt von <see cref="App"/>).</summary>
+    public Func<Task>? Quit { get; set; }
 
     [ObservableProperty]
     public partial string CurrentDeviceName { get; set; } = "–";
@@ -271,9 +285,69 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (_updateSetup is not { } setup || _updateCancellation is not null || Quit is not { } quit)
+        {
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        _updateCancellation = cancellation;
+        CanInstallUpdate = false;
+        IsDownloadingUpdate = true;
+        UpdateStatus = L.Get("UpdateDownloading", 0);
+        try
+        {
+            var progress = new Progress<int>(percent =>
+            {
+                if (IsDownloadingUpdate && !cancellation.IsCancellationRequested)
+                {
+                    UpdateStatus = L.Get("UpdateDownloading", percent);
+                }
+            });
+            var path = await UpdateInstaller.DownloadAsync(setup, progress, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            IsDownloadingUpdate = false;
+            UpdateStatus = L.Get("UpdateInstalling");
+            UpdateInstaller.Start(path);
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus = L.Get("UpdateCancelled");
+            CanInstallUpdate = true;
+            return;
+        }
+        catch (Exception ex) when (ex is AppUpdateException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _host.LoggerFactory.CreateLogger<SettingsViewModel>().LogWarning(ex, "Update nicht installiert.");
+            UpdateStatus = L.Get("UpdateInstallFailed");
+            CanInstallUpdate = true;
+            return;
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+            _updateCancellation = null;
+        }
+
+        await quit();
+    }
+
+    /// <summary>Bricht einen laufenden Download ab, auch beim Schließen des Fensters.</summary>
+    [RelayCommand]
+    private void CancelUpdate() => _updateCancellation?.Cancel();
+
     private async Task RunUpdateCheckAsync()
     {
+        if (_updateCancellation is not null)
+        {
+            return;
+        }
+
         HasUpdateLink = false;
+        CanInstallUpdate = false;
         UpdateStatus = Localization.L.Get("UpdateChecking");
         var info = await UpdateChecker.CheckAsync(CancellationToken.None);
         if (info is null)
@@ -286,6 +360,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             _updateUrl = info.Url;
             HasUpdateLink = info.Url.Length > 0;
+            _updateSetup = info.Setup;
+            CanInstallUpdate = info.Setup is not null && UpdateInstaller.IsSupported;
             UpdateStatus = Localization.L.Get("UpdateAvailable", info.LatestVersion);
         }
         else

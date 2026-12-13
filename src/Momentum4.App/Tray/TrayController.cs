@@ -40,6 +40,7 @@ internal sealed class TrayController : IDisposable
     private readonly ILogger _logger;
     private readonly TrayIcon _icon;
     private StateStore? _store;
+    private Action? _balloonClicked;
 
     public TrayController(HeadsetHost host, DispatcherQueue dispatcher, Action open, Action<(int Left, int Top, int Right, int Bottom)?> quick, Func<Task> quit)
     {
@@ -57,11 +58,17 @@ internal sealed class TrayController : IDisposable
             _dispatcher.TryEnqueue(() => _quick(anchor));
         };
         _icon.MenuRequested += (_, _) => _dispatcher.TryEnqueue(ShowMenu);
+        _icon.BalloonClicked += (_, _) => _dispatcher.TryEnqueue(() => _balloonClicked?.Invoke());
         _host.Changed += (_, _) => _dispatcher.TryEnqueue(Attach);
         Attach();
     }
 
-    public void ShowBalloon(string title, string text, bool warning = false) => _icon.ShowBalloon(title, text, warning);
+    /// <param name="clicked">Läuft auf dem UI-Thread, wenn der User auf diesen Hinweis klickt.</param>
+    public void ShowBalloon(string title, string text, bool warning = false, Action? clicked = null)
+    {
+        _balloonClicked = clicked;
+        _icon.ShowBalloon(title, text, warning);
+    }
 
     /// <summary>Tooltip neu aufbauen, z. B. nach Änderung der Einstellung „Akku im Tooltip“.</summary>
     public void Refresh() => UpdateTooltip(_store?.Current);
@@ -192,7 +199,7 @@ internal sealed class TrayController : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("Tray: {Action} nicht ausgeführt: {Reason}", what, ex.Message);
-            _icon.ShowBalloon(L.Get("NotApplied"), $"{what}: {ActionErrors.Describe(ex)}", warning: true);
+            ShowBalloon(L.Get("NotApplied"), $"{what}: {ActionErrors.Describe(ex)}", warning: true);
         }
     }
 }

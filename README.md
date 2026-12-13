@@ -59,7 +59,8 @@ All of this is checked on a real headset (firmware 3.37.3 and 3.38.3).
 - Optional start with Windows, minimized to the tray
 - Reconnects on its own when the headset comes back
 - Diagnostics export as a ZIP, anonymised by default
-- Optional update check against the GitHub releases (off by default)
+- Optional update check against the GitHub releases (off by default) and one-click updates inside the app (Windows
+  installer version and Linux)
 
 What you change is saved in the headset, so it carries over to your phone and mostly survives a power cycle. The one
 exception is Transparent Hearing, which is always off right after the headset powers on.
@@ -164,7 +165,9 @@ Advanced. The workflows in [`.github/workflows/`](.github/workflows/) run the te
 The app talks to the headset over Bluetooth and writes to `%LOCALAPPDATA%\Momentum4Control\` and, for autostart, to
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The only thing that can reach the internet is the update check,
 and it's off by default: when you turn it on (or press "Check now" in the settings) the app asks GitHub's release API
-for the latest version, nothing else. Leave it off and nothing leaves your machine.
+for the latest version. Only when you press "Update now" does it download that release from GitHub, compare it with the
+SHA-256 GitHub lists, install it and restart. The checksum catches damaged downloads; the releases are not signed. Leave
+all of this alone and nothing leaves your machine. The portable version only links to the release page.
 
 ## Credits
 

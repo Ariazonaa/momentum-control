@@ -62,7 +62,9 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\Momentum 4 Control\Momentum4Control.exe"
           $log = "$env:RUNNER_TEMP\setup.log"
           function Install {
-            $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
+            $p = Start-Process $setup -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $args) -PassThru
+            $null = $p.Handle # keeps ExitCode readable; -Wait would also wait for the app that setup restarts
+            $p.WaitForExit()
             if ($p.ExitCode) { Get-Content $log -Tail 40; throw "Setup exit code $($p.ExitCode)." }
           }
           Install
@@ -71,6 +73,18 @@ jobs:
           if ($old.HasExited) { throw "The app did not stay running (exit code $($old.ExitCode))." }
           Install
           if (-not $old.HasExited) { throw 'Setup left the running app alive.' }
+
+          # The in-app updater runs setup like this: the app has to come back, and autostart the user switched off has to stay off.
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          Install '/TASKS=autostart'
+          if (-not (Get-ItemProperty $run).Momentum4Control) { throw 'Setup did not create the autostart entry.' }
+          Remove-ItemProperty $run -Name Momentum4Control
+          Install '/CURRENTUSER' '/MERGETASKS=!autostart,!desktopicon' "`"/RESTARTAPP=$app`""
+          if ((Get-ItemProperty $run).Momentum4Control) { throw 'The update switched autostart on again.' }
+          Start-Sleep 10
+          $new = Get-Process Momentum4Control -ErrorAction SilentlyContinue
+          if (-not $new -or $new.Path -ne $app) { throw 'Setup did not restart the app.' }
+          $new | Stop-Process -Force
           Select-String -Path $log -Pattern 'taskkill|in use|Restart Manager' | Select-Object -First 10 | ForEach-Object Line
 
       - name: Upload artifact

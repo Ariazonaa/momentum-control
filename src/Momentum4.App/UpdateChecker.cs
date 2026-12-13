@@ -4,17 +4,16 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using Momentum4.Core.Updates;
 
 namespace Momentum4.App;
 
-/// <summary>Ergebnis einer Update-Prüfung.</summary>
-public sealed record UpdateInfo(bool Available, string LatestVersion, string Url);
+/// <summary>Ergebnis einer Update-Prüfung; <paramref name="Setup"/> fehlt, wenn das Release kein prüfbares Setup hat.</summary>
+public sealed record UpdateInfo(bool Available, string LatestVersion, string Url, AppSetup? Setup = null);
 
 /// <summary>
 /// Optionale Update-Prüfung gegen die GitHub-Release-API (docs privacy: standardmäßig aus, opt-in in den Einstellungen).
-/// Fragt nur das neueste Release ab und vergleicht die Version; lädt oder installiert nichts.
+/// Fragt nur das neueste Release ab und vergleicht die Version; laden und installieren übernimmt <see cref="UpdateInstaller"/>.
 /// </summary>
 public static class UpdateChecker
 {
@@ -38,7 +37,7 @@ public static class UpdateChecker
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024 };
             http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Momentum4Control", CurrentVersion.ToString()));
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
@@ -49,35 +48,13 @@ public static class UpdateChecker
                 return response.StatusCode == System.Net.HttpStatusCode.NotFound ? new UpdateInfo(false, string.Empty, string.Empty) : null;
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var release = await JsonSerializer.DeserializeAsync(stream, GithubJsonContext.Default.GithubRelease, cancellationToken);
-            if (release?.TagName is not { Length: > 0 } tag || !Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
-            {
-                return null;
-            }
-
-            latest = new Version(latest.Major, Math.Max(latest.Minor, 0), Math.Max(latest.Build, 0));
-            return new UpdateInfo(latest > CurrentVersion, tag.TrimStart('v', 'V'), release.HtmlUrl ?? string.Empty);
+            return AppRelease.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) is { } release
+                ? new UpdateInfo(release.Version > CurrentVersion, release.Version.ToString(3), release.PageUrl, release.Setup)
+                : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             return null;
         }
     }
 }
-
-internal sealed class GithubRelease
-{
-    [JsonPropertyName("tag_name")]
-    public string? TagName { get; set; }
-
-    [JsonPropertyName("html_url")]
-    public string? HtmlUrl { get; set; }
-
-    [JsonPropertyName("name")]
-    public string? Name { get; set; }
-}
-
-[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
-[JsonSerializable(typeof(GithubRelease))]
-internal sealed partial class GithubJsonContext : JsonSerializerContext;

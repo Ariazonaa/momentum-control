@@ -106,6 +106,7 @@ public sealed partial class MainViewModel : ObservableObject, IActionRunner, IDi
     {
         _host.Changed -= _hostChanged;
         Zones.Dispose();
+        Settings.CancelUpdateCommand.Execute(null);
         if (_store is not null)
         {
             _store.StateChanged -= _stateChanged;
@@ -140,6 +141,14 @@ public sealed partial class MainViewModel : ObservableObject, IActionRunner, IDi
                 Apply(store.Current); // immer den bestätigten Stand zeigen, auch nach einem Fehler
             }
         }
+    }
+
+    /// <summary>Einstellungen öffnen und gleich nach dem Update sehen (Klick auf den Update-Hinweis).</summary>
+    public void OpenUpdate()
+    {
+        ShowSettings = true;
+        ShowMain = false;
+        Settings.CheckUpdateCommand.Execute(null);
     }
 
     [RelayCommand]

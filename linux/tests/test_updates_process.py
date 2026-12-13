@@ -72,6 +72,16 @@ runpy.run_path({str(Path(updates.__file__).resolve())!r}, run_name='__main__')
         self.assertEqual(result, updates.ProjectRelease(**self.result))
         self.assert_reaped()
 
+    def test_archive_data_survives_the_child_boundary_and_is_validated_again(self):
+        asset = {'name': 'Momentum4Control-1.2.0-linux-x64.tar.gz', 'size': 5, 'sha256': 'ab' * 32}
+        result = {'tag': 'v1.2.0', 'url': updates.TAG_ROOT + 'v1.2.0', 'asset': asset}
+        with patch.object(updates.platform, 'machine', return_value='x86_64'):
+            with self.child(f'print({json.dumps(result)!r})'):
+                self.assertEqual(updates.check_project_release().asset, updates.ReleaseAsset(**asset))
+            for bad in (dict(asset, name='../x'), dict(asset, size=-1), dict(asset, sha256='x'), dict(asset, extra=1), []):
+                with self.subTest(bad=bad), self.child(f'print({json.dumps(dict(result, asset=bad))!r})'), self.assertRaises(updates.ReleaseError):
+                    updates.check_project_release()
+
     def test_cancelled_before_start_never_creates_child(self):
         with patch.object(updates.subprocess, 'Popen', side_effect=AssertionError('child started')):
             with self.assertRaisesRegex(updates.ReleaseError, 'cancelled'):

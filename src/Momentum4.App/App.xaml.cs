@@ -77,6 +77,8 @@ public partial class App : Application
             _ = CheckForUpdateAsync();
         }
 
+        _ = UpdateInstaller.CleanUpAsync();
+
         if (minimized)
         {
             _trimTimer.Start();
@@ -91,8 +93,15 @@ public partial class App : Application
         {
             _dispatcher?.TryEnqueue(() => _tray?.ShowBalloon(
                 Localization.L.Get("UpdateBalloonTitle"),
-                Localization.L.Get("UpdateBalloonBody", info.LatestVersion)));
+                Localization.L.Get("UpdateBalloonBody", info.LatestVersion),
+                clicked: ShowUpdate));
         }
+    }
+
+    private void ShowUpdate()
+    {
+        ShowWindow();
+        _viewModel?.OpenUpdate();
     }
 
     private void ShowWindow()
@@ -110,6 +119,7 @@ public partial class App : Application
 
         _trimTimer?.Stop();
         _viewModel = new MainViewModel(_host, _dispatcher!, () => _tray?.Refresh());
+        _viewModel.Settings.Quit = QuitAsync;
         _window = new MainWindow(_viewModel);
         _window.Closed += OnWindowClosed;
         _window.Activate();

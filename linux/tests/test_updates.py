@@ -32,6 +32,20 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(release.tag, 'v1.4.2')
         self.assertEqual(release.url, 'https://github.com/Ariazonaa/momentum-control/releases/tag/v1.4.2')
 
+    def test_release_names_the_verifiable_archive_for_this_architecture(self):
+        name = 'Momentum4Control-1.4.2-linux-x64.tar.gz'
+        good = {'name': name, 'size': 32347301, 'digest': 'sha256:' + 'ab' * 32}
+        other = dict(good, name='Momentum4Control-1.4.2-linux-arm64.tar.gz')
+        with patch.object(updates.platform, 'machine', return_value='x86_64'):
+            release = self.run_check(json.dumps({'tag_name': 'v1.4.2', 'assets': [other, good]}).encode())
+            self.assertEqual(release.asset, updates.ReleaseAsset(name, 32347301, 'ab' * 32))
+            for bad in (other, dict(good, digest=None), dict(good, digest='sha256:xyz'), dict(good, size=0), dict(good, size=True),
+                        dict(good, size=10 ** 12), dict(good, name=1), 'text'):
+                with self.subTest(bad=bad):
+                    self.assertIsNone(self.run_check(json.dumps({'tag_name': 'v1.4.2', 'assets': [bad]}).encode()).asset)
+        with patch.object(updates.platform, 'machine', return_value='riscv64'):
+            self.assertIsNone(self.run_check(json.dumps({'tag_name': 'v1.4.2', 'assets': [good]}).encode()).asset)
+
     def test_bad_tag_url_json_and_oversized_replies_fail(self):
         for value in (b'[]', b'{', b'{"tag_name":1}', b'{"tag_name":"../secret"}', b'{"tag_name":"v1", "html_url":"https://evil.invalid"}', b'{"tag_name":"v1", "tag_name":"v2"}', json.dumps({'tag_name': 'v1', 'padding': 'x' * 262144}).encode()):
             with self.subTest(value=value[:80]), self.assertRaises(updates.ReleaseError):
