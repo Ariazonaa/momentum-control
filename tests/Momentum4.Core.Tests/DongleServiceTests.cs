@@ -78,7 +78,7 @@ public sealed class DongleServiceTests
         foreach (var (active, state, mode) in new[] { (8, 3, 0), (12, 3, 0), (4, 1, 0), (4, 3, 1) })
         {
             var peer = new DonglePeer(); peer.OnControl = _ => { if (peer.Setters > 0) { peer.Active = (ushort)active; peer.State = (byte)state; peer.Mode = (byte)mode; } };
-            var error = await Assert.ThrowsAsync<DongleException>(() => peer.Complete(new DongleService(peer, peer.Clock).SetCodecAsync(peer.Target, DongleCodec.AptxAdaptive, TestContext.Current.CancellationToken)));
+            var error = await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(new DongleService(peer, peer.Clock).SetCodecAsync(peer.Target, DongleCodec.AptxAdaptive, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(15)));
             Assert.Contains("unconfirmed", error.Message); Assert.Equal(1, peer.Setters); Assert.True(peer.Elapsed <= 15.1);
             Assert.True(peer.LeaseDisposed);
         }
@@ -162,7 +162,7 @@ public sealed class DongleServiceTests
         await Assert.ThrowsAnyAsync<Exception>(() => peer.Complete(new DongleService(peer, peer.Clock).SetCodecAsync(peer.Target, DongleCodec.AptxAdaptive, TestContext.Current.CancellationToken)));
         Assert.True(peer.Elapsed >= 3 && peer.Elapsed <= 3.1); Assert.Equal(0, peer.Setters); Assert.True(peer.LeaseDisposed);
         peer = new DonglePeer { StallRead = true };
-        await Assert.ThrowsAsync<DongleException>(() => peer.Complete(new DongleService(peer, peer.Clock).StatusAsync(peer.Target, TestContext.Current.CancellationToken)));
+        await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(new DongleService(peer, peer.Clock).StatusAsync(peer.Target, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(3)));
         Assert.True(peer.Elapsed >= 3 && peer.Elapsed <= 3.1); Assert.True(peer.LeaseDisposed); Assert.All(peer.ReadTimeouts, timeout => Assert.True(timeout <= TimeSpan.FromSeconds(3)));
     }
 
@@ -201,7 +201,7 @@ public sealed class DongleServiceTests
                 "foreign" => new[] { peer.Observation with { Target = peer.Target with { Identity = "foreign" } } },
                 _ => new[] { peer.Observation, peer.Observation }
             };
-            await Assert.ThrowsAsync<DongleException>(() => peer.Complete(new DongleService(peer, peer.Clock).SetCodecAsync(peer.Target, DongleCodec.AptxAdaptive, TestContext.Current.CancellationToken)));
+            await Assert.ThrowsAsync<DongleException>(() => peer.CompleteWithin(new DongleService(peer, peer.Clock).SetCodecAsync(peer.Target, DongleCodec.AptxAdaptive, TestContext.Current.CancellationToken), TimeSpan.FromSeconds(15)));
             Assert.Equal(1, peer.Setters); Assert.True(peer.LeaseDisposed); Assert.All(peer.Endpoints, endpoint => Assert.True(endpoint.Disposed)); Assert.True(peer.Elapsed <= 15.1);
         }
     }
