@@ -2,8 +2,10 @@ import argparse
 from dataclasses import asdict
 import json
 import math
+import re
 import sys
 import threading
+import unicodedata
 
 from . import control
 from .backend import BluetoothClient, ControlError, Snapshot, discover
@@ -112,6 +114,19 @@ def _print_snapshot(snapshot: Snapshot, as_json: bool, out=None):
         print(note, file=out)
 
 
+def device_name_limit(model: str) -> int:
+    """Longest device name in UTF-8 bytes; mirrors ProductName.MaxNameBytes in the core."""
+    return 16 if re.fullmatch('M5AEBT(?: [A-Za-z0-9 -]+)?', model) else 30
+
+
+def valid_device_name(name: str, model: str) -> bool:
+    """Whether the core accepts a new name; mirrors SharedHeadsetCodec.EncodeName. A refused name ends the core and the connection."""
+    if any(unicodedata.category(char) in ('Cc', 'Cf', 'Cs', 'Cn', 'Zl', 'Zp') or (unicodedata.category(char) == 'Zs' and char != ' ')
+           for char in name):
+        return False
+    return 1 <= len(name.strip(' ').encode('utf-8')) <= device_name_limit(model)
+
+
 def precheck(args, value, snapshot) -> str | None:
     """Why the current session cannot run a command, before any I/O; ``None`` if it can.
 
@@ -135,6 +150,8 @@ def precheck(args, value, snapshot) -> str | None:
     elif args.command == 'rename':
         if 'rename' not in writable:
             return 'rename is not available on this model or firmware'
+        if not valid_device_name(args.name, snapshot.model):
+            return f'rename requires a printable device name of 1 to {device_name_limit(snapshot.model)} UTF-8 bytes on this headset'
     elif args.command == 'connect-peer':
         if 'connect_peer' not in writable:
             return 'Peer connection is read-only on this model or firmware'

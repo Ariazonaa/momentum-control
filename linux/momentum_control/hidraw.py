@@ -16,6 +16,8 @@ from .errors import DongleDisconnectedError, DongleError
 from .models import DongleDevice
 
 _SYSFS = Path("/sys/class/hidraw")
+_PERMISSION_GRACE = 2
+_REMOVED = (errno.ENODEV, errno.ENXIO, errno.EIO, errno.EPIPE)
 
 
 def _small_text(path):
@@ -49,6 +51,8 @@ def discover_dongles():
             if number not in ('00', '01'):
                 continue
             serial = _small_text(usb / 'serial') if (usb / 'serial').exists() else ''
+            if not serial:
+                _small_text(usb / 'idProduct')  # raises if the device vanished; otherwise it really has no serial
             identity = hashlib.sha256((str(usb) + '\0' + serial).encode()).hexdigest()
             key = (str(usb), identity)
             interfaces = grouped.setdefault(key, {})
@@ -58,6 +62,8 @@ def discover_dongles():
         except (FileNotFoundError, NotADirectoryError):
             continue
         except (OSError, UnicodeError) as error:
+            if isinstance(error, OSError) and error.errno == errno.ENODEV:
+                continue
             raise DongleError('Cannot inspect BTD 700 USB identity') from error
     return tuple(DongleDevice(interfaces['00'], interfaces['01'], usb, identity)
                  for (usb, identity), interfaces in sorted(grouped.items())
@@ -77,13 +83,17 @@ def _usb_instance(device):
         before = usb.stat()
         devnum = _small_text(usb / 'devnum')
         after = usb.stat()
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise DongleDisconnectedError('BTD 700 disconnected during inspection') from error
     except (OSError, UnicodeError) as error:
+        if isinstance(error, OSError) and error.errno == errno.ENODEV:
+            raise DongleDisconnectedError('BTD 700 disconnected during inspection') from error
         raise DongleError('Cannot inspect BTD 700 USB instance') from error
     if not re.fullmatch(r'[0-9]{1,3}', devnum) or not 1 <= int(devnum) <= 127:
         raise DongleError('Invalid BTD 700 USB instance number')
     generation = (before.st_dev, before.st_ino, before.st_ctime_ns)
     if generation != (after.st_dev, after.st_ino, after.st_ctime_ns):
-        raise DongleError('BTD 700 USB instance changed during inspection')
+        raise DongleDisconnectedError('BTD 700 USB instance changed during inspection')
     return _USBInstance(int(devnum), generation[:2], generation[2])
 
 
@@ -91,9 +101,32 @@ def _ioctl_read(number, size):
     return 0x80000000 | size << 16 | ord('H') << 8 | number
 
 
-def _open(device, kind):
-    if device not in discover_dongles():
-        raise DongleError('BTD 700 identity or USB path changed; refresh devices')
+def _require_present(device, message):
+    present = discover_dongles()
+    if device in present:
+        return
+    # Another identity on the same USB path is a foreign device, not a disconnect.
+    if any(other.usb_path == device.usb_path and other.identity != device.identity for other in present):
+        raise DongleError(message)
+    raise DongleDisconnectedError(message)
+
+
+def _open_node(path, deadline, cancelled):
+    # After re-enumeration the node can exist shortly before udev grants access to it.
+    grace = time.monotonic() + _PERMISSION_GRACE
+    while True:
+        _check(cancelled, deadline)
+        try:
+            return os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+        except PermissionError:
+            now = time.monotonic()
+            if now >= grace:
+                raise
+            time.sleep(min(0.05, max(0, min(grace, deadline) - now)))
+
+
+def _open(device, kind, deadline, cancelled):
+    _require_present(device, 'BTD 700 identity or USB path changed; refresh devices')
     path = device.control_path if kind == 'control' else device.upgrade_path
     if not re.fullmatch(r'/dev/hidraw[0-9]+', path):
         raise DongleError('Invalid BTD 700 hidraw path')
@@ -101,7 +134,7 @@ def _open(device, kind):
     descriptor_fd = None
     validated = False
     try:
-        descriptor_fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor_fd = _open_node(path, deadline, cancelled)
         opened = os.fstat(descriptor_fd)
         if not stat.S_ISCHR(opened.st_mode):
             raise DongleError('BTD 700 path is not a character device')
@@ -122,15 +155,16 @@ def _open(device, kind):
         fcntl.ioctl(descriptor_fd, _ioctl_read(2, 4100), descriptor, True)
         if struct.unpack('I', descriptor[:4])[0] != size:
             raise DongleError('HID descriptor size changed')
-        if device not in discover_dongles():
-            raise DongleError('BTD 700 identity changed while opening')
+        _require_present(device, 'BTD 700 identity changed while opening')
         if _usb_instance(device) != before_instance:
-            raise DongleError('BTD 700 USB instance changed while opening')
+            raise DongleDisconnectedError('BTD 700 USB instance changed while opening')
         validated = True
         return descriptor_fd, bytes(descriptor[4:4 + size])
     except PermissionError as error:
         raise DongleError('BTD 700 permission denied: install the scoped uaccess rule, then unplug and reconnect the dongle') from error
     except OSError as error:
+        if error.errno == errno.ENOENT or error.errno in _REMOVED:
+            raise DongleDisconnectedError('BTD 700 disconnected while opening') from error
         raise DongleError('Cannot open or validate BTD 700 HID interface') from error
     finally:
         if descriptor_fd is not None and not validated:
@@ -167,7 +201,7 @@ def _read(descriptor_fd, deadline, cancelled):
         except (BlockingIOError, InterruptedError):
             continue
         except OSError as error:
-            if error.errno in (errno.ENODEV, errno.ENXIO, errno.EIO, errno.EPIPE):
+            if error.errno in _REMOVED:
                 raise DongleDisconnectedError('BTD 700 disconnected') from error
             raise DongleError('BTD 700 read failed') from error
 
@@ -187,7 +221,7 @@ def _write(descriptor_fd, data, deadline, cancelled):
         except (BlockingIOError, InterruptedError):
             continue
         except OSError as error:
-            if error.errno in (errno.ENODEV, errno.ENXIO, errno.EIO, errno.EPIPE):
+            if error.errno in _REMOVED:
                 raise DongleDisconnectedError('BTD 700 disconnected') from error
             raise DongleError('BTD 700 write failed') from error
 
@@ -274,7 +308,7 @@ class HidAdapter:
             kind = arguments['kind']
             if target is None or target.usb_path != self.device.usb_path or target.identity != self.device.identity or kind not in ('control', 'upgrade') or len(self._endpoints) >= 2:
                 raise DongleError('Invalid HID target or endpoint')
-            descriptor, report_descriptor = _open(target, kind)
+            descriptor, report_descriptor = _open(target, kind, deadline, cancelled)
             self._next_endpoint += 1
             self._endpoints[self._next_endpoint] = (descriptor, report_descriptor)
             return {'endpoint':self._next_endpoint}

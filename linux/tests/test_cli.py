@@ -79,6 +79,23 @@ class CliTests(unittest.TestCase):
                 args, value = cli.parse_args(argv)
                 self.assertIsNone(cli.precheck(args, value, snapshot))
 
+    def test_rename_is_checked_like_the_core_before_it_can_drop_the_session(self):
+        accepted = [('M4AEBT Black', 'x' * 30), ('M4AEBT Black', 'ü' * 15), ('M5AEBT Black', 'x' * 16), ('M5AEBT', '  ' + 'x' * 16 + '  '),
+                    ('M5AEBTEvil', 'x' * 30), ('M5AEBT Black', 'Größe 😀')]
+        rejected = [('M4AEBT Black', 'x' * 31), ('M4AEBT Black', 'ü' * 16), ('M5AEBT Black', 'x' * 17), ('M5AEBT', 'ü' * 9),
+                    ('M4AEBT Black', ''), ('M4AEBT Black', '   '), ('M4AEBT Black', 'a\nb'), ('M4AEBT Black', 'a\x00'),
+                    ('M4AEBT Black', 'a\u200bb'), ('M4AEBT Black', 'a\u00a0b'), ('M4AEBT Black', 'a\u2028b'),
+                    ('M4AEBT Black', 'a\ud800'), ('M4AEBT Black', 'a\u0378')]
+        for expected, cases in ((True, accepted), (False, rejected)):
+            for model, name in cases:
+                with self.subTest(model=model, name=ascii(name)):
+                    self.assertIs(cli.valid_device_name(name, model), expected)
+        snapshot = cli.Snapshot('M5AEBT Black', '6.21.5', 80, {}, (), (), frozenset({'rename'}), ())
+        args, value = cli.parse_args(['rename', 'x' * 17])
+        self.assertIn('16', cli.precheck(args, value, snapshot))
+        args, value = cli.parse_args(['rename', 'x' * 16])
+        self.assertIsNone(cli.precheck(args, value, snapshot))
+
     def test_devices_json(self):
         device = Device('00:11:22:33:44:55', 'Renamed', '/org/bluez/hci0/dev_00_11_22_33_44_55', False)
         output = io.StringIO()

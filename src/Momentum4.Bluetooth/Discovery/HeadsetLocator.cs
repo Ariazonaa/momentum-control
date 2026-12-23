@@ -4,7 +4,6 @@
 using Microsoft.Extensions.Logging;
 using Momentum4.Bluetooth.Rfcomm;
 using Momentum4.Core.Transport;
-using Momentum4.Protocol;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
 
@@ -18,35 +17,24 @@ public sealed class HeadsetLocator(ILogger<HeadsetLocator> logger) : IHeadsetLoc
         var infos = await DeviceInformation.FindAllAsync(selector).AsTask(cancellationToken);
         logger.LogDebug("{Count} gekoppelte Bluetooth-Geräte gefunden.", infos.Count);
 
-        var candidates = new List<HeadsetCandidate>();
-        foreach (var info in infos)
+        PairedDevice[] paired = [.. infos.Select(info => new PairedDevice(info.Id, info.Name))];
+        return await HeadsetSearch.FindAsync(paired, (device, allowUncached) => InspectAsync(device, allowUncached, cancellationToken), logger);
+    }
+
+    private async Task<HeadsetCandidate?> InspectAsync(PairedDevice paired, bool allowUncached, CancellationToken cancellationToken)
+    {
+        using var device = await BluetoothDevice.FromIdAsync(paired.Id).AsTask(cancellationToken);
+        if (device is null)
         {
-            if (!info.Name.Contains(ProtocolConstants.DeviceNameMarker, StringComparison.OrdinalIgnoreCase)
-                && !info.Name.Contains("MOMENTUM 5", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            using var device = await BluetoothDevice.FromIdAsync(info.Id).AsTask(cancellationToken);
-            if (device is null)
-            {
-                logger.LogWarning("Gerät '{Name}' ist gekoppelt, lässt sich aber nicht öffnen.", info.Name);
-                continue;
-            }
-
-            var connected = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
-
-            // Eine SDP-Abfrage über Funk nur, wenn das Headset gerade verbunden ist.
-            var resolved = await GaiaServiceResolver.ResolveAsync(device, allowUncached: connected, logger, cancellationToken);
-            resolved?.Service.Dispose();
-
-            var candidate = new HeadsetCandidate(new BluetoothAddress(device.BluetoothAddress), device.Name, connected, resolved is not null);
-            logger.LogInformation(
-                "Kandidat '{Name}' {Address}: Windows-Verbindung {Connected}, GAIA-Dienst {HasGaia}.",
-                candidate.Name, candidate.Address, connected ? "ja" : "nein", candidate.HasGaiaService ? "ja" : "nein");
-            candidates.Add(candidate);
+            return null;
         }
 
-        return candidates;
+        var connected = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
+
+        // Eine SDP-Abfrage über Funk nur, wenn das Headset gerade verbunden ist.
+        var resolved = await GaiaServiceResolver.ResolveAsync(device, allowUncached && connected, logger, cancellationToken);
+        resolved?.Service.Dispose();
+
+        return new HeadsetCandidate(new BluetoothAddress(device.BluetoothAddress), device.Name, connected, resolved is not null);
     }
 }

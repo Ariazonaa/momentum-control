@@ -183,7 +183,7 @@ class FakeBus:
         self.start_reply = None
         self.start_error = None
         self.client_path = dbus.ObjectPath('/org/freedesktop/GeoClue2/Client/1')
-        self.location_path = dbus.ObjectPath('/org/freedesktop/GeoClue2/Location/1')
+        self.location_path = dbus.ObjectPath('/org/freedesktop/GeoClue2/Client/1/Location/0')
         self.values = {'Latitude': dbus.Double(0), 'Longitude': dbus.Double(0),
                        'Accuracy': dbus.Double(5), 'Timestamp': dbus.Struct((dbus.UInt64(1000), dbus.UInt64(0)))}
         self.failure = None
@@ -329,6 +329,30 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaises(ZoneError):
                 provider.sample()
             self.assertEqual(bus.closed, 1)
+
+    def test_location_path_must_be_a_child_of_the_own_client(self):
+        own = '/org/freedesktop/GeoClue2/Client/1'
+        cases = [(own + '/Location/0', True), (own + '/Location/17', True),
+                 ('/org/freedesktop/GeoClue2/Client/2/Location/0', False),
+                 ('/org/freedesktop/GeoClue2/Client/11/Location/0', False),
+                 ('/org/freedesktop/GeoClue2/Location/1', False), (own, False), (own + '/Location', False),
+                 (own + '/Location/', False), (own + '/Location/0/1', False), (own + '/Location/../0', False),
+                 (own + '/Location/0\n', False), (own + '/Location/' + '1' * 256, False), ('', False), (7, False)]
+        for path, accepted in cases:
+            with self.subTest(path=path):
+                context = FakeContext()
+                bus = FakeBus(context)
+                bus.location_path = dbus.ObjectPath(path) if accepted else path
+                provider = GeoClueProvider(now=lambda: 100, wall_now=lambda: 1000, bus_factory=lambda: bus, context=context)
+                provider.sample()
+                bus.start_reply()
+                if accepted:
+                    self.assertEqual(provider.sample(), LocationFix(0, 0, 5, 100))
+                    provider.close()
+                    continue
+                with self.assertRaisesRegex(ZoneError, 'invalid object'):
+                    provider.sample()
+                self.assertEqual(bus.closed, 1)
 
     def test_permission_error_cancellation_setup_failure_and_budget(self):
         self.ready()

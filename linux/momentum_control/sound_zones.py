@@ -47,6 +47,7 @@ _CLIENT = _SERVICE + '.Client'
 _LOCATION = _SERVICE + '.Location'
 _PROPERTIES = 'org.freedesktop.DBus.Properties'
 _MANAGER_PATH = '/org/freedesktop/GeoClue2/Manager'
+_CLIENT_ROOT = '/org/freedesktop/GeoClue2/Client'
 
 
 def _require(condition: bool, message: str) -> None:
@@ -207,9 +208,9 @@ class GeoClueProvider:
         _require(remaining > 0, 'Location service timed out; try again')
         return min(1.0, remaining)
 
-    def _path(self, value, kind: str) -> str:
+    def _path(self, value, parent: str) -> str:
         _require(isinstance(value, str) and len(value) <= 256 and
-                 re.fullmatch('/org/freedesktop/GeoClue2/' + kind + r'/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*', value) is not None,
+                 re.fullmatch(re.escape(parent) + '/[A-Za-z0-9_]+', value) is not None,
                  'Location service returned an invalid object')
         return str(value)
 
@@ -231,7 +232,7 @@ class GeoClueProvider:
         _require(self._context is not None, 'Location event context is unavailable')
         self._manager = self._proxy(_MANAGER_PATH)
         client_path = self._manager.GetClient(dbus_interface=_MANAGER, timeout=self._timeout())
-        self._client_path = self._path(client_path, 'Client')
+        self._client_path = self._path(client_path, _CLIENT_ROOT)
         self._client = self._proxy(self._client_path)
         for name, value in (('DesktopId', dbus.String('momentum-control')),
                             ('RequestedAccuracyLevel', dbus.UInt32(6)),
@@ -292,7 +293,8 @@ class GeoClueProvider:
             location_path = self._get(self._client, _CLIENT, 'Location')
             if location_path == '/':
                 return None
-            location = self._proxy(self._path(location_path, 'Location'))
+            # GeoClue2 exports each fix below the client that asked for it: <client path>/Location/<index>.
+            location = self._proxy(self._path(location_path, f'{self._client_path}/Location'))
             latitude = self._scalar(self._get(location, _LOCATION, 'Latitude'), -90, 90)
             longitude = self._scalar(self._get(location, _LOCATION, 'Longitude'), -180, 180)
             accuracy = self._scalar(self._get(location, _LOCATION, 'Accuracy'), 0, 1000000)

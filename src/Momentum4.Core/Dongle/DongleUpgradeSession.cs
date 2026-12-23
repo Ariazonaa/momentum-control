@@ -54,17 +54,23 @@ internal sealed class DongleUpgradeSession(IDongleLease lease, DongleTarget targ
         connected = false; var removed = false;
         while (true)
         {
-            var current = await DongleIo.ObserveAsync(lease, target, reopenBudget).ConfigureAwait(false);
-            if (current is null) removed = true;
-            else
+            try
             {
-                var changed = current.DeviceNumber != observation.DeviceNumber || ((current.NodeDevice != observation.NodeDevice || current.NodeInode != observation.NodeInode) && current.ChangeStamp != observation.ChangeStamp);
-                if (removed || changed)
+                var current = await DongleIo.ObserveAsync(lease, target, reopenBudget).ConfigureAwait(false);
+                if (current is null) removed = true;
+                else
                 {
-                    endpoint = await DongleIo.OpenAsync(lease, current, HidInterface.Upgrade, reopenBudget).ConfigureAwait(false);
-                    observation = current; return;
+                    var changed = current.DeviceNumber != observation.DeviceNumber || ((current.NodeDevice != observation.NodeDevice || current.NodeInode != observation.NodeInode) && current.ChangeStamp != observation.ChangeStamp);
+                    if (removed || changed)
+                    {
+                        endpoint = await DongleIo.OpenAsync(lease, current, HidInterface.Upgrade, reopenBudget).ConfigureAwait(false);
+                        observation = current; return;
+                    }
                 }
             }
+            // The dongle left the bus during observation or opening: observe again. An interrupted inspection alone does not
+            // prove a reboot, so it does not set removed; the next complete observation decides.
+            catch (DongleDisconnectedException) { }
             await reopenBudget.DelayAsync(0.05).ConfigureAwait(false);
         }
     }

@@ -13,8 +13,8 @@ namespace Momentum4.App;
 
 /// <summary>
 /// Diagnose-Export als ZIP (Spezifikation §21, docs/architecture.md §11): Systeminfo, aktueller Zustand, die letzten
-/// Logs sowie <c>settings.json</c> und <c>presets.json</c>. Anonymisiert werden Bluetooth-Adressen, Gerätenamen (auch
-/// in <c>0x1501</c>-Hexdumps), Rechner- und Benutzername.
+/// Logs sowie <c>settings.json</c> und <c>presets.json</c>. Anonymisiert werden Bluetooth-Adressen, Gerätenamen und
+/// Seriennummer (auch in Hexdumps), Rechner- und Benutzername (<see cref="DiagnosticsAnonymizer"/>).
 /// </summary>
 internal static class DiagnosticsExporter
 {
@@ -24,7 +24,7 @@ internal static class DiagnosticsExporter
     {
         var state = host.Service?.Store.Current;
         string[] words = anonymize
-            ? [.. state?.Multipoint?.Devices.Select(d => d.Name) ?? [], Environment.MachineName, Environment.UserName]
+            ? [.. state?.Multipoint?.Devices.Select(d => d.Name) ?? [], state?.DeviceName ?? string.Empty, state?.SerialNumber ?? string.Empty, Environment.MachineName, Environment.UserName]
             : [];
         string Clean(string text) => anonymize ? DiagnosticsAnonymizer.Anonymize(text, words) : text;
 

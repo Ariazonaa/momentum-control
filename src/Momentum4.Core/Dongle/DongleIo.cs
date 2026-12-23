@@ -24,7 +24,8 @@ internal static class DongleIo
         {
             var descriptor = await endpoint.GetDescriptorAsync(budget.Remaining, budget.Token).ConfigureAwait(false);
             HidDescriptor.Validate(descriptor.Span, kind);
-            if (await ObserveAsync(lease, observation.Target, budget, true).ConfigureAwait(false) != observation) throw new DongleException("BTD 700 USB instance changed while opening");
+            var current = await ObserveAsync(lease, observation.Target, budget, true).ConfigureAwait(false) ?? throw new DongleDisconnectedException("BTD 700 disconnected while opening");
+            if (current != observation) throw new DongleException("BTD 700 USB instance changed while opening");
             return endpoint;
         }
         catch
