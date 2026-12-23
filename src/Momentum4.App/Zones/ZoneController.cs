@@ -36,11 +36,10 @@ public sealed class ZoneController : IAsyncDisposable
         Store = new ZoneStore(path);
         try
         {
-            Data = Store.Load();
+            _automation.Configure(Store.Load(), reset: true);
         }
         catch (ZoneException ex)
         {
-            Data = new ZoneData(false, []);
             LoadError = ex.Message;
             _logger.LogWarning("Sound Zones nicht geladen: {Message}", ex.Message);
         }
@@ -53,7 +52,7 @@ public sealed class ZoneController : IAsyncDisposable
 
     public ZoneStore Store { get; }
 
-    public ZoneData Data { get; private set; }
+    public ZoneData Data => _automation.Data;
 
     /// <summary>Ein ungültiges <c>zones.json</c> wird nicht überschrieben; die Automatik bleibt dann aus.</summary>
     public string? LoadError { get; }
@@ -75,7 +74,7 @@ public sealed class ZoneController : IAsyncDisposable
         {
             access = await Geolocator.RequestAccessAsync().AsTask(cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw new ZoneLocationException(Localization.L.Get("ZoneLocationUnavailable"));
         }
@@ -92,7 +91,7 @@ public sealed class ZoneController : IAsyncDisposable
             var coordinate = position.Coordinate;
             return new LocationFix(coordinate.Point.Position.Latitude, coordinate.Point.Position.Longitude, coordinate.Accuracy, coordinate.Timestamp);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw new ZoneLocationException(Localization.L.Get("ZoneLocationUnavailable"));
         }
@@ -101,12 +100,7 @@ public sealed class ZoneController : IAsyncDisposable
     private void Save(ZoneData data, bool reset)
     {
         Store.Save(data);
-        Data = data;
-        if (reset)
-        {
-            _automation.Reset();
-        }
-
+        _automation.Configure(data, reset);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -120,7 +114,7 @@ public sealed class ZoneController : IAsyncDisposable
                 await TickAsync(_stopping.Token);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
         {
         }
     }
@@ -135,7 +129,7 @@ public sealed class ZoneController : IAsyncDisposable
         try
         {
             // Zonennamen sind private Ortsangaben: ins Log (und damit in die Diagnose) kommt nur das Ergebnis.
-            var result = await _automation.TickAsync(Data, service, address.ToString(), cancellationToken);
+            var result = await _automation.TickAsync(service, address.ToString(), cancellationToken);
             switch (result)
             {
                 case { Outcome: ZoneOutcome.Applied, Zone: { } applied }:
@@ -159,10 +153,11 @@ public sealed class ZoneController : IAsyncDisposable
                 Report(ex.Message);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // Nur das eigene Beenden stoppt die Schleife; ein Zeitlimit des Service ist ein Fehlschlag wie jeder andere.
             _logger.LogWarning("Sound Zone nicht angewendet: {Message}", ex.Message);
-            Report(Localization.L.Get("ZoneNotApplied", ex.Message));
+            Report(Localization.L.Get("ZoneNotApplied", ViewModels.ActionErrors.Describe(ex)));
         }
         finally
         {

@@ -48,6 +48,33 @@ class ParityGuiTests(unittest.TestCase):
         self.assertFalse(self.window.snapshot.settings['smart_pause'])
         self.assertEqual(self.window.section, 'controls')
 
+    def test_rename_rejects_invalid_names_before_the_core_and_keeps_the_connection(self):
+        client = self.window.worker.client
+        names = []
+        def rename(name):
+            names.append(name)
+            return deepcopy(self.device_snapshot)
+        client.rename = rename
+        for name in ('', '   ', 'ü' * 9, 'a\u00a0b'):
+            with self.subTest(name=name):
+                self.window.message.hide()
+                self.window.name_editor.setText(name)
+                self.assertFalse(self.window.rename_device())
+                self.assertFalse(self.window.busy)
+                self.assertFalse(self.window.message.isHidden())
+                self.assertIn('16', self.window.message.text())
+        self.window.language = 'de'
+        self.assertFalse(self.window.rename_device())
+        self.assertIn('Gerätename', self.window.message.text())
+        self.window.language = 'en'
+        self.assertEqual(names, [])
+        self.assertIs(self.window.worker.client, client)
+        self.window.name_editor.setText('ü' * 8)
+        self.assertTrue(self.window.rename_device())
+        self.wait(lambda: not self.window.busy)
+        self.assertEqual(names, ['ü' * 8])
+        self.assertTrue(self.window.message.isHidden())
+
     def test_auto_power_values_render_and_write_seconds(self):
         self.assertIn('auto_power_off', self.window.controls)
         control = self.window.controls['auto_power_off']

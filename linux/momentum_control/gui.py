@@ -1696,7 +1696,13 @@ class MainWindow(QMainWindow):
     def rename_device(self):
         if self.busy or self.closing or self.snapshot is None or 'rename' not in self.snapshot.writable:
             return False
-        return self.submit('rename', payload=self.name_editor.text())
+        name = self.name_editor.text()
+        if not cli_commands.valid_device_name(name, self.snapshot.model):
+            limit = cli_commands.device_name_limit(self.snapshot.model)
+            self.message.setText(self.tr('Device name must be printable text of 1 to {limit} bytes; accented letters and emoji use several.').format(limit=limit))
+            self.message.show()
+            return False
+        return self.submit('rename', payload=name)
 
     def render_metadata(self):
         snapshot = self.snapshot

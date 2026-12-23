@@ -98,6 +98,7 @@ public sealed partial class Momentum4Service : IAsyncDisposable
     private IReadOnlyList<int>? _frequencies;
     private int _pendingScope;
     private int _consecutiveTimeouts;
+    private bool _transparencyRestoreFailed;
     private TaskCompletionSource _refreshSignal = NewSignal();
 
     public Momentum4Service(ITransport transport, CommandPolicy policy, Momentum4ServiceOptions options, ILoggerFactory loggerFactory, TimeProvider? timeProvider = null)
@@ -549,16 +550,28 @@ public sealed partial class Momentum4Service : IAsyncDisposable
 
     private async Task RestoreTransparencyIfNeededAsync(NoiseControlMode? modeBefore, CancellationToken session)
     {
+        var failedLastTime = _transparencyRestoreFailed;
+        _transparencyRestoreFailed = false;
         if (!RestoreTransparencyAfterRestart || modeBefore != NoiseControlMode.Transparency
             || Store.Current.NoiseControl is not { AncEnabled: true, TransparentHearing: false })
         {
             return;
         }
 
+        if (failedLastTime)
+        {
+            // Ein Fehlschlag beendet die Sitzung (ControlOperationAsync). Sofort erneut versucht, könnte daraus eine
+            // endlose Reconnect-Schleife werden – deshalb setzt die nächste Verbindung einmal aus.
+            _logger.LogWarning("Transparenz wird nicht erneut eingeschaltet, der letzte Versuch ist gescheitert.");
+            return;
+        }
+
         _logger.LogInformation("Headset kam ohne Transparent Hearing zurück (vorher Transparenz) – schalte es wieder ein.");
+        _transparencyRestoreFailed = true;
         try
         {
             await SetNoiseControlModeAsync(NoiseControlMode.Transparency, session);
+            _transparencyRestoreFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

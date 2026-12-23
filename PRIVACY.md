@@ -68,8 +68,8 @@ What you change on the headset is stored in the headset.
 ## Diagnostics export
 
 The export is a file you create and save yourself. The app does not send it anywhere. On Windows, Bluetooth addresses,
-device names, your computer's name and your user name are taken out unless you switch that off; on Linux they are never
-in it. Sound zones are not part of it on either system.
+device names, the headset's serial number, your computer's name and your user name are taken out unless you switch that
+off; on Linux they are never in it. Sound zones are not part of it on either system.
 
 ## Sharing
 

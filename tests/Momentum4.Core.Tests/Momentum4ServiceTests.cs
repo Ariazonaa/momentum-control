@@ -267,6 +267,81 @@ public sealed class Momentum4ServiceTests
         Assert.Empty(_headset.RequestsStartingWith("FF 03 00 01 04 95 18 04"));
     }
 
+    [Fact(Timeout = TestTimeoutMs)]
+    public async Task Failed_action_reconnects_with_the_first_backoff_step_despite_earlier_failures()
+    {
+        _transport.ConnectFailures = 3;
+        await using var service = Create(CommandPolicy.Production);
+        service.Start();
+        foreach (var seconds in new[] { 1, 2, 5 })
+        {
+            await Until(() => service.Store.Current.Connection == ConnectionState.WaitingRetry, TestContext.Current.CancellationToken);
+            var attempts = _transport.ConnectCount;
+            _time.Advance(TimeSpan.FromSeconds(seconds));
+            await Until(() => _transport.ConnectCount == attempts + 1, TestContext.Current.CancellationToken);
+        }
+
+        await Until(() => service.Store.Current.Connection == ConnectionState.Connected, TestContext.Current.CancellationToken);
+        _headset.IgnoreWrites = true;
+        await Assert.ThrowsAnyAsync<SettingNotAppliedException>(() => service.SetBehaviorAsync(BehaviorSetting.SmartPause, true, TestContext.Current.CancellationToken));
+
+        await Until(() => service.Store.Current.Connection == ConnectionState.WaitingRetry, TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Until(() => service.Store.Current.Connection == ConnectionState.Connected, TestContext.Current.CancellationToken);
+        Assert.Equal(5, _transport.ConnectCount);
+    }
+
+    [Fact(Timeout = TestTimeoutMs)]
+    public async Task Failed_transparency_restore_is_not_repeated_on_the_next_connection()
+    {
+        await using var service = Create(CommandPolicy.Production);
+        service.RestoreTransparencyAfterRestart = true;
+        service.Start();
+        await Until(() => service.Store.Current.Connection == ConnectionState.Connected, TestContext.Current.CancellationToken);
+
+        // Das Headset meldet Transparent Hearing als an (0x1885), fällt dann aber aus und kommt ohne zurück. Der Store
+        // steht danach wieder auf Transparenz – ohne Sperre wiederholt sich das bei jeder Verbindung.
+        _headset.TransparentHearing = false;
+        var crash = true;
+        _transport.Responder = request =>
+        {
+            var answer = _headset.Respond(request).ToArray();
+            if (crash && Hex.Format(request) == "FF 03 00 01 04 95 18 04 01")
+            {
+                _transport.Receive(Hex.Parse("FF 03 00 01 04 95 18 85 01"));
+                _headset.TransparentHearing = false;
+                _transport.SetState(TransportState.Lost);
+            }
+
+            return answer;
+        };
+        _transport.SetState(TransportState.Lost);
+        await ReconnectAsync(2);
+        await Until(() => service.Store.Current.Connection == ConnectionState.WaitingRetry, TestContext.Current.CancellationToken);
+        Assert.Equal(NoiseControlMode.Transparency, service.Store.Current.NoiseControl!.Mode);
+        await ReconnectAsync(3);
+        await Until(() => service.Store.Current.Connection is ConnectionState.Connected or ConnectionState.WaitingRetry, TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        Assert.Single(_headset.RequestsStartingWith("FF 03 00 01 04 95 18 04"));
+        Assert.Equal(ConnectionState.Connected, service.Store.Current.Connection);
+
+        // Die Sperre gilt nur für diese eine Verbindung: Nach erneuter Transparenz stellt der nächste Neustart sie wieder her.
+        crash = false;
+        await service.SetNoiseControlModeAsync(NoiseControlMode.Transparency, TestContext.Current.CancellationToken);
+        _headset.TransparentHearing = false;
+        _transport.SetState(TransportState.Lost);
+        await ReconnectAsync(4);
+        await Until(() => _headset.TransparentHearing, TestContext.Current.CancellationToken);
+
+        async Task ReconnectAsync(int connectCount)
+        {
+            await Until(() => service.Store.Current.Connection == ConnectionState.WaitingRetry, TestContext.Current.CancellationToken);
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Until(() => _transport.ConnectCount == connectCount, TestContext.Current.CancellationToken);
+        }
+    }
+
     private Momentum4Service Create(CommandPolicy policy) =>
         new(_transport, policy, new Momentum4ServiceOptions(), NullLoggerFactory.Instance, _time);
 

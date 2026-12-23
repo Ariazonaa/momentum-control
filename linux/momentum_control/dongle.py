@@ -78,14 +78,24 @@ class DongleProxy:
             self.close()
             raise DongleError('BTD 700 update plan is stale or foreign')
         self._plan = None
+        # The core reports "preflight" immediately before its first write and then nothing until "transfer".
+        # Only a refusal before any progress is therefore known to have left the dongle untouched.
+        may_have_started = False
+
+        def report(stage, percent):
+            nonlocal may_have_started
+            may_have_started = True
+            if progress is not None:
+                progress(stage, percent)
+
         try:
-            return self._call(plan.device,'dongle-apply',{'handle':plan.handle},upgrade_from_dict,cancelled=cancelled,progress=progress,timeout=602)
+            return self._call(plan.device,'dongle-apply',{'handle':plan.handle},upgrade_from_dict,cancelled=cancelled,progress=report,timeout=602)
         except UpdateError:
             raise
         except CoreOperationError as error:
-            if error.code in ('invalid','unsupported','cancelled'):
+            if not may_have_started and error.code in ('invalid','unsupported','cancelled'):
                 raise UpdateError('preflight','Shared core refused the prepared update',False,error.code=='cancelled') from error
-            raise UpdateError('transport','Update completion is unknown; do not replay the update',True) from error
+            raise UpdateError('transport','Update completion is unknown; do not replay the update',True,error.code=='cancelled') from error
         except KeyboardInterrupt as error:
             raise UpdateError('transport','Update completion is unknown; do not replay the update',True,True) from error
         except (ControlError,OSError,ValueError,TypeError) as error:

@@ -17,6 +17,7 @@ _DE = {
     'Delete': 'Löschen', 'Flat': 'Neutral', 'Auto power off': 'Automatisch ausschalten', 'Never': 'Nie',
     '15 minutes': '15 Minuten', '30 minutes': '30 Minuten', '60 minutes': '60 Minuten', 'Call transparency': 'Anruftransparenz',
     'New device name': 'Neuer Gerätename', 'Rename': 'Umbenennen', 'Device name unavailable': 'Gerätename nicht verfügbar',
+    'Device name must be printable text of 1 to {limit} bytes; accented letters and emoji use several.': 'Gerätename muss aus druckbarem Text mit 1 bis {limit} Bytes bestehen; Umlaute und Emojis brauchen mehrere.',
     'Device name:': 'Gerätename:', 'Paired devices': 'Gekoppelte Geräte', 'Connect paired device': 'Gekoppeltes Gerät verbinden',
     'Language (applies after restart)': 'Sprache (nach Neustart)', 'Refresh interval': 'Aktualisierungsintervall',
     'Manual': 'Manuell', '10 seconds': '10 Sekunden', '30 seconds': '30 Sekunden', '60 seconds': '60 Sekunden',

@@ -110,6 +110,30 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(failed.exception.recovery_required)
         self.assertIn('unknown',str(failed.exception).lower())
 
+    def test_core_refusal_after_progress_requires_recovery(self):
+        from momentum_control.errors import CoreOperationError, UpdateError
+        from momentum_control.models import UpdatePlan, UpgradeVersion, FirmwareVersion
+        # The core starts writing right after it reported "preflight", so even that alone no longer proves a safe refusal.
+        reports=([],[('preflight',0)],[('preflight',0),('transfer',45)])
+        for code in ('invalid','unsupported','cancelled'):
+            for sent in reports:
+                proxy=dongle.DongleProxy()
+                plan=UpdatePlan(self.device,UpgradeVersion(FirmwareVersion(3,11,0),1),FirmwareVersion(3,12,0),1,True,'Prepared')
+                class Process:
+                    def call(self,*args,progress=None,**kwargs):
+                        for item in sent: progress(*item)
+                        raise CoreOperationError(code)
+                    def close(self): pass
+                proxy._process=Process();proxy._device=self.device;proxy._plan=plan
+                received=[]
+                with self.subTest(code=code,sent=sent):
+                    with self.assertRaises(UpdateError) as failed:
+                        proxy.apply(plan,lambda *item:received.append(item))
+                    self.assertEqual(received,sent)
+                    self.assertEqual(failed.exception.recovery_required,bool(sent))
+                    self.assertEqual(failed.exception.stage,'transport' if sent else 'preflight')
+                    self.assertEqual(failed.exception.interrupted,code=='cancelled')
+
     def test_typed_update_error_and_preflight_refusal_keep_authoritative_flags(self):
         from momentum_control.errors import CoreOperationError, UpdateError
         from momentum_control.models import UpdatePlan, UpgradeVersion, FirmwareVersion

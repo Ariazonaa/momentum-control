@@ -206,6 +206,86 @@ public sealed class DongleUpdateTests
         Assert.True(absent); Assert.Equal(1, removed.Peer.Commits);
     }
 
+    [Theory]
+    [InlineData("observe")]
+    [InlineData("open")]
+    [InlineData("reobserve")]
+    [InlineData("absent-while-opening")]
+    public async Task DisconnectWhileReopeningAfterRebootOnlyRepeatsObservationAndOpening(string phase)
+    {
+        using var prepared = await Prepare(); var adapter = prepared.Peer.Adapter; var opens = 0; var observations = 0; var faults = 0;
+        adapter.OnOpen = () =>
+        {
+            if (Rebooted(adapter) && ++opens == 1 && phase == "open") { faults++; throw new DongleDisconnectedException("removed while opening"); }
+        };
+        adapter.OnObserve = () =>
+        {
+            if (Rebooted(adapter) && ++observations == (phase == "observe" ? 1 : 2) && phase != "open")
+            {
+                faults++;
+                return phase == "absent-while-opening" ? Array.Empty<DongleObservation>() : throw new DongleDisconnectedException("removed while inspecting");
+            }
+            return new[] { adapter.Observation };
+        };
+        await adapter.Complete(prepared.Service.ApplyUpdateAsync(prepared.Plan, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(1, faults); Assert.Equal(phase == "observe" ? 1 : 2, opens); Assert.Equal(1, prepared.Peer.Commits); Assert.Equal(2, prepared.Peer.Syncs);
+        Assert.Equal(prepared.Bytes, prepared.Peer.Received.ToArray()); Assert.Equal(1, adapter.Writes.Count(frame => frame[0] == 5 && frame[2] == 0x0c));
+        // Bei "open" entsteht kein Endpunkt, der geschlossen werden könnte.
+        Assert.Equal(phase == "open" ? 1 : 0, adapter.Endpoints.Count(endpoint => !endpoint.Disposed)); Assert.True(adapter.LeaseDisposed);
+    }
+
+    [Theory]
+    [InlineData("observe")]
+    [InlineData("open")]
+    [InlineData("absent")]
+    public async Task PermanentDisconnectAfterRebootEndsWithTheReopenBudget(string phase)
+    {
+        using var prepared = await Prepare(); var adapter = prepared.Peer.Adapter;
+        adapter.OnOpen = () => { if (Rebooted(adapter) && phase == "open") throw new DongleDisconnectedException("removed while opening"); };
+        adapter.OnObserve = () => !Rebooted(adapter) || phase == "open" ? new[] { adapter.Observation }
+            : phase == "absent" ? Array.Empty<DongleObservation>() : throw new DongleDisconnectedException("removed while inspecting");
+        var error = await Assert.ThrowsAsync<DongleUpdateException>(() => adapter.CompleteWithin(prepared.Service.ApplyUpdateAsync(prepared.Plan, cancellationToken: TestContext.Current.CancellationToken), TimeSpan.FromSeconds(60)));
+        Assert.Equal("reboot", error.Stage); Assert.True(error.RecoveryRequired); Assert.False(error.Interrupted);
+        Assert.InRange(adapter.Elapsed, 59.9, 60.1); Assert.Equal(1, prepared.Peer.Syncs); Assert.Equal(0, prepared.Peer.Commits); Assert.True(adapter.LeaseDisposed);
+    }
+
+    [Theory]
+    [InlineData("observe")]
+    [InlineData("open")]
+    [InlineData("descriptor")]
+    public async Task OtherFaultWhileReopeningAfterRebootAbortsAtOnce(string phase)
+    {
+        using var prepared = await Prepare(); var adapter = prepared.Peer.Adapter; var faults = 0;
+        adapter.OnOpen = () =>
+        {
+            if (!Rebooted(adapter)) return;
+            if (phase == "descriptor") { faults++; adapter.InvalidDescriptor = true; }
+            else if (phase == "open") { faults++; throw new DongleException("permission denied"); }
+        };
+        adapter.OnObserve = () =>
+        {
+            if (Rebooted(adapter) && phase == "observe") { faults++; throw new DongleException("cannot inspect"); }
+            return new[] { adapter.Observation };
+        };
+        var error = await Assert.ThrowsAsync<DongleUpdateException>(() => adapter.CompleteWithin(prepared.Service.ApplyUpdateAsync(prepared.Plan, cancellationToken: TestContext.Current.CancellationToken), TimeSpan.FromSeconds(1)));
+        Assert.Equal("reboot", error.Stage); Assert.True(error.RecoveryRequired); Assert.Equal(1, faults); Assert.Equal(0, prepared.Peer.Commits);
+    }
+
+    [Fact]
+    public async Task FailedInspectionAloneIsNoRebootEvidence()
+    {
+        using var prepared = await Prepare(); prepared.Peer.RebootChange = "ctime"; var adapter = prepared.Peer.Adapter; var failed = false;
+        adapter.OnObserve = () =>
+        {
+            if (Rebooted(adapter) && !failed) { failed = true; throw new DongleDisconnectedException("changed during inspection"); }
+            return new[] { adapter.Observation };
+        };
+        var error = await Assert.ThrowsAsync<DongleUpdateException>(() => adapter.CompleteWithin(prepared.Service.ApplyUpdateAsync(prepared.Plan, cancellationToken: TestContext.Current.CancellationToken), TimeSpan.FromSeconds(60)));
+        Assert.True(failed); Assert.Equal("reboot", error.Stage); Assert.InRange(adapter.Elapsed, 59.9, 60.1); Assert.Equal(1, prepared.Peer.Syncs); Assert.Equal(0, prepared.Peer.Commits);
+    }
+
+    private static bool Rebooted(DonglePeer adapter) => adapter.Writes.Any(frame => frame[0] == 5 && frame[2] == 0x0c);
+
     private static async Task<Prepared> Prepare(int payloadSize = 600, bool broadCompatibility = false)
     {
         var peer = new FirmwareTransactionPeer(); var bytes = DongleFirmwareFixture.Image(payloadSize, broadCompatibility ? [0x0003ffff, 0x0004ffff, 0x0005ffff] : null); peer.ImageSize = bytes.Length;
