@@ -9,7 +9,10 @@ Windows and Linux. A free, open-source alternative to the Smart Control phone ap
 [![Release](https://img.shields.io/github/v/release/Ariazonaa/momentum-control)](https://github.com/Ariazonaa/momentum-control/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![Main window with noise control and equalizer](assets/main-window.png)
+<p>
+  <img src="assets/main-window.png" width="360" alt="Main window: battery, noise control and the equalizer with presets">
+  <img src="assets/devices.png" width="360" align="top" alt="Further down: behavior switches, automatic power-off and the list of paired devices">
+</p>
 
 The app talks to the headphones directly over Bluetooth. No account, no cloud, no telemetry. It is not affiliated with
 Sennheiser or Sonova.
