@@ -1,6 +1,6 @@
 # Security policy
 
-This is a hobby project maintained in my spare time, with no warranty (see the README's **Legal** section).
+This is a hobby project maintained in my spare time, with no warranty (see [LEGAL.md](LEGAL.md)).
 
 ## Scope
 

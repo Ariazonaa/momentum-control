@@ -29,7 +29,7 @@ The official Android app *Sennheiser Smart Control Plus* (`com.sonova.chb.contro
 interface information not covered by the projects above (§ 69e UrhG / Directive 2009/24/EC). Only interoperability
 information was taken — command IDs, payload formats and value ranges. No program code, text, graphics, sounds or other
 protected expression was copied, and no encrypted or otherwise protected content was decrypted. The app is not included
-in, or redistributed by, this repository. See the **Legal** section of the [README](README.md).
+in, or redistributed by, this repository. See [LEGAL.md](LEGAL.md).
 
 ## Runtime / build dependencies
 

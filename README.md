@@ -1,141 +1,145 @@
 # MOMENTUM Control
 
-**An open-source alternative to Sennheiser Smart Control for Windows and Linux.** Change noise control, the equalizer
-and the headset settings of your MOMENTUM 4 Wireless from the PC, without picking up your phone. The MOMENTUM 5 is
-partly supported.
+**Change the settings of your Sennheiser MOMENTUM 4 from the PC.** Noise control, equalizer, battery and more, on
+Windows and Linux. A free, open-source alternative to the Smart Control phone app.
 
-**[Download the latest release](https://github.com/Ariazonaa/momentum-control/releases/latest)**: Windows installer
-or portable ZIP, Linux `tar.gz` for x64 and arm64.
+**[Download](https://github.com/Ariazonaa/momentum-control/releases/latest)** · [Linux](#linux) · [Deutsch](#deutsch)
 
-![Main window](assets/main-window.png)
+[![CI](https://github.com/Ariazonaa/momentum-control/actions/workflows/ci.yml/badge.svg)](https://github.com/Ariazonaa/momentum-control/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Ariazonaa/momentum-control)](https://github.com/Ariazonaa/momentum-control/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The app talks to the headset over Bluetooth (RFCOMM, GAIA) straight from the PC and runs locally. No cloud, no
-account, no telemetry. There is a Windows app and a Linux companion; both use the same C# device core.
+<p>
+  <img src="assets/main-window.png" width="360" alt="Main window: battery, noise control and the equalizer with presets">
+  <img src="assets/devices.png" width="360" align="top" alt="Further down: behavior switches, automatic power-off and the list of paired devices">
+</p>
 
-Not affiliated with Sennheiser or Sonova.
+The app talks to the headphones directly over Bluetooth. No account, no cloud, no telemetry. It is not affiliated with
+Sennheiser or Sonova.
 
-Formerly *MOMENTUM 4 Control* (`Ariazonaa/momentum4-control`); renamed once the MOMENTUM 5 was supported. Existing
-installations keep their settings, install folder and autostart entry.
+## Does it work with my headphones?
 
-## Platforms and devices
-
-| | Windows app | Linux companion |
+| Headphones | Windows | Linux |
 |---|---|---|
-| Frontend | WinUI 3 app with tray icon, plus the `m4ctl` command line | Qt app `momentum-control`, plus the `momentumctl` command line |
-| How to get it | Installer or portable zip from the releases | `tar.gz` from the releases (x64, arm64) or built from source, see [`linux/README.md`](linux/README.md) |
-| MOMENTUM 4 | Checked on a real headset, firmware 3.37.3 and 3.38.3 | Same commands and firmware gates through the shared core; the Linux hardware checks were done with a MOMENTUM 5 |
-| MOMENTUM 5 | Same controls and session as on Linux (firmware 6.21.5), but only tested against the simulator, not yet on a real headset under Windows | Checked on a real headset, firmware 6.21.5 (model M5AEBT); any other firmware is read-only |
-| BTD 700 dongle | Not supported (Linux only) | USB status and codec selection; the firmware updater is experimental and flashing was never verified on hardware |
+| MOMENTUM 4 Wireless | Yes, checked with firmware 3.37.3 and 3.38.3. Other 3.x versions should work | Yes, but not yet tried with a real MOMENTUM 4 |
+| MOMENTUM 5 Wireless | Partly, firmware 6.21.5. Not yet tried with a real one | Partly, firmware 6.21.5. Other versions are read-only |
+| Other models, such as the HDB 630 | No | No |
 
-On the MOMENTUM 5 both apps add transparency level, immersive audio with head tracking, battery protection and
-transparency during calls. Its equalizer has eight bands instead of five, and wind reduction only knows off and
-maximum. On Windows an M5 is driven exactly like on Linux: no notification registration, the state is read every poll
-interval. The details, the BTD 700
-permissions and the remaining limits are in the [Linux guide](linux/README.md), the
-[validation notes](docs/linux-validation.md) and the [architecture overview](docs/architecture.md).
+The BTD 700 dongle is only supported on Linux: status and codec selection, plus a firmware updater that is experimental
+and was never tried on a real dongle.
 
-The rest of this README describes the Windows app.
+If you have one of the untested combinations, please [tell me how it goes](https://github.com/Ariazonaa/momentum-control/issues).
 
-The interface is English or German. It follows your Windows display language and you can switch it in the settings.
-This README and the license are English.
+## Getting started
 
-## Features
+### Windows
 
-All of this is checked on a real headset (firmware 3.37.3 and 3.38.3).
+You need Windows 11 (64-bit). Windows 10 version 2004 or newer should work but is not tested.
 
-- Battery and charging state, model and firmware
-- Noise control: Transparency, ANC with adjustable strength, Adaptive ANC, Off, plus anti-wind (off, maximum, automatic)
-- Equalizer: 5 bands at the headset's own frequencies, bass boost, sound mode (Equalizer, Podcast, Neutral), and presets you can save
-- Sound check: compare bass, midrange and treble A/B (+2/−2 dB) with your own music and save the result as a preset; a local comparison like on Linux, not the manufacturer's fitting
-- Sound zones: save a place with a radius and an EQ preset; when you arrive, the app applies the preset once. Local only, uses the Windows location (only while automation is on, at most once a minute)
-- Behaviour toggles: on-head detection, smart pause, touch controls, auto-answer, comfort call, tones and voice prompts, auto power-off
-- Multipoint: list the paired devices and connect to one
-- Tray icon with a quick panel on left-click and the full menu on right-click; about 5 MB of RAM while it sits in the tray
-- Reads the battery over Windows when the GAIA link is down (shown as "(Windows)")
-- Rename the headset
-- MOMENTUM 5 (firmware 6.21.5): transparency level, immersive audio, head tracking, battery protection, transparency
-  during calls; shown only when an M5 is connected (not yet tested on a real M5 under Windows)
-- A small command line, `m4ctl`, for scripts and hotkeys
-- Optional start with Windows, minimized to the tray
-- Reconnects on its own when the headset comes back
-- Diagnostics export as a ZIP, anonymised by default
-- Optional update check against the GitHub releases (off by default) and one-click updates inside the app (Windows
-  installer version and Linux)
+1. Pair the headphones in the Bluetooth settings of Windows.
+2. Download `Momentum4Control-Setup-<version>.exe` from the
+   [latest release](https://github.com/Ariazonaa/momentum-control/releases/latest) and run it. It needs no administrator
+   rights.
+3. Start the app. It finds the headphones on its own.
 
-What you change is saved in the headset, so it carries over to your phone and mostly survives a power cycle. The one
-exception is Transparent Hearing, which is always off right after the headset powers on.
+Windows warns on the first start because the app is not signed. Click **More info** and then **Run anyway**.
 
-## Requirements
+**Without installing:** download `Momentum4Control-<version>-portable.zip`, unzip it and run `Momentum4Control.exe`.
+Settings are then kept in a `Data` folder next to it.
 
-- Windows 11 (x64). Windows 10 (2004 or newer) should work but I haven't tested it.
-- Bluetooth, with the MOMENTUM 4 already paired in Windows.
-- Firmware 3.37.3 or 3.38.3. Other 3.x versions should be fine. The app unlocks features by firmware and only sends
-  commands it has verified on the device.
+### Linux
 
-## Installation
+1. Pair the headphones in the Bluetooth settings of your desktop.
+2. Install the Python packages the app needs. The [Linux guide](linux/README.md#requirements) lists them for Debian,
+   Ubuntu, Fedora and Arch.
+3. Download the `linux-x64` or `linux-arm64` archive from the
+   [latest release](https://github.com/Ariazonaa/momentum-control/releases/latest), then:
 
-Each release has two Windows builds. Both are self-contained, so you don't need a .NET runtime or the Windows App SDK.
-The Linux companion is attached as a `tar.gz`; how to install it is described in [`linux/README.md`](linux/README.md).
+```sh
+tar -xzf Momentum4Control-<version>-linux-x64.tar.gz
+cd momentum-control-linux-<version>
+./install.sh
+```
 
-**Installer** (`Momentum4Control-Setup-<version>.exe`): just run it. It installs per user without admin rights, adds a
-Start-menu shortcut, can enable autostart, and registers a normal uninstaller under *Apps & features*.
+"Momentum Control" is then in your application menu. Everything else is in the [Linux guide](linux/README.md).
 
-**Portable** (`Momentum4Control-<version>-portable.zip`): unzip it somewhere you can write to and run
-`Momentum4Control.exe`. Settings, logs and presets go into a `Data` folder next to the exe instead of `%LOCALAPPDATA%`.
+## What it can do
 
-The exe isn't signed, so Windows SmartScreen warns you on the first start.
+- **Noise control:** ANC with adjustable strength, adaptive ANC, transparency, off, and wind reduction
+- **Equalizer:** five bands, bass boost, and presets you can save
+- **Sound check:** compare bass, midrange and treble with your own music and save the result
+- **Battery:** level and charging state, in the window and in the tray
+- **Multipoint:** see the paired devices and connect to one
+- **Behavior:** on-head detection, smart pause, touch controls, automatic call answering, comfort call, voice prompts and
+  automatic power-off
+- **Sound zones:** switch to an equalizer preset when you arrive at a place. Your location stays on the computer
+- **Name:** rename the headphones
+- **Tray icon:** a small panel with a left-click, the full menu with a right-click
+- **Command line:** for scripts, hotkeys or a Stream Deck, see [below](#command-line)
+- **MOMENTUM 5 only:** transparency level, immersive audio, head tracking, battery protection and transparency during
+  calls. Its equalizer has eight bands, and wind reduction only knows off and maximum
 
-## Usage
+The interface is in English and German.
 
-The window has noise control, the equalizer with presets, and the device list; battery and the settings gear are top
-right. Closing the window leaves the app in the tray. Quit it from the tray menu.
+Changes are saved in the headphones, so they also apply when you use them with your phone. The exception is transparency:
+it is always off after the headphones are switched on.
 
-Left-click the tray icon for a small quick panel, double-click for the window, right-click for the full menu.
+Closing the window leaves the app in the tray. Quit it from the tray menu.
 
-`m4ctl.exe` sits next to the app. If the app is running it forwards the command through it (about 30 ms), otherwise it
-connects on its own (about 1.5 s). `m4ctl help` lists everything:
+## If it doesn't work
+
+| Message or problem | What to do |
+|---|---|
+| "No headset — no paired MOMENTUM 4 found" | Pair the headphones in Windows' Bluetooth settings, then click "Search again" |
+| "MOMENTUM 4 disconnected" | The headphones are off, out of range, or Bluetooth is off. The app reconnects by itself, "Reconnect" tries right away |
+| "Not applied: not accepted by the headset" | The headphones confirmed the command but did not change the value. The app shows the real state |
+| "Not applied: no response from the headset" | Wait a moment. After several timeouts the app sets up the connection again |
+| A device does not connect | It may have forgotten the pairing, so pair it again there. Only two connections are possible at once |
+| The app does not start with Windows | Read the hint under "Start with Windows" in the settings. It says if Task Manager switched it off or if it points to another file |
+
+Anything else: turn on protocol logging in the settings, repeat the problem and click "Export diagnostics". Then
+[open an issue](https://github.com/Ariazonaa/momentum-control/issues) and attach the file. It is anonymized.
+
+## What it doesn't do
+
+- **Disconnect a device.** With some firmware that command deleted the pairing, so it is blocked. Disconnect on the other
+  device instead.
+- **Start pairing mode.** Do that on the headphones.
+- **Sound Personalization.** The app leaves it alone.
+- **Use several headphones at once.** It controls one at a time.
+- **Transparency during calls on the MOMENTUM 4.** Nobody has confirmed yet that changing it has an effect.
+- **The presets from Smart Control.** The included ones are my own.
+
+I have not tested using the app and the Smart Control phone app at the same time.
+
+## Command line
+
+On Windows, `m4ctl.exe` is in the same folder as the app. On Linux the command is `momentumctl`, see the
+[Linux guide](linux/README.md). `m4ctl help` lists everything:
 
 ```powershell
 m4ctl status
-m4ctl mode toggle          # Transparency <-> ANC, good for a hotkey
+m4ctl mode toggle          # switch between transparency and ANC, good for a hotkey
 m4ctl strength 80          # ANC strength
 m4ctl preset MyCurve
-m4ctl battery              # just the number, for scripts
-m4ctl status --json        # same JSON as momentumctl on Linux, e.g. for Rainmeter or a Stream Deck
+m4ctl battery              # only the number, for scripts
+m4ctl status --json        # for Rainmeter or a Stream Deck, same format as on Linux
 m4ctl peers --json         # paired devices
 m4ctl autooff 30
 m4ctl immersive on         # MOMENTUM 5 only
 m4ctl sidetone 2           # transparency during calls, MOMENTUM 5 only for now
 ```
 
-Settings, presets and logs are in `%LOCALAPPDATA%\Momentum4Control\`. Logs are deleted after 14 days.
+If the app is running, a command takes about 30 ms. Otherwise `m4ctl` connects on its own, which takes about 1.5 seconds.
 
-## What it doesn't do
+## Privacy
 
-- There's no "disconnect device" button. On some firmware that command wiped the pairing, so it stays blocked.
-  Disconnect from the other device instead.
-- It can't put the headset into pairing mode. Do that on the headset.
-- Sound Personalization (sound mode 3) is left alone; its preconditions aren't clear.
-- The bundled EQ presets are my own, not the ones from Smart Control.
-- Only one paired headset at a time.
-- Transparency during calls (sidetone) is not offered on the MOMENTUM 4 yet: the headset reports the level, but nobody
-  has confirmed by ear that changing it works.
-- No BTD 700 dongle support on Windows.
-- The phone's Smart Control app uses the same channel. I haven't tested both connected at once.
+Nothing leaves your computer unless you use the update check. It is off by default. When you turn it on or press "Check
+now", the app asks GitHub for the latest version. It downloads an update only when you press "Update now" and compares it
+with the SHA-256 that GitHub lists. The portable version only links to the release page.
 
-## Troubleshooting
-
-| Message | What it means |
-|---|---|
-| "No headset — no paired MOMENTUM 4 found" | Pair the headphones in Windows' Bluetooth settings, then hit "Search again". |
-| "MOMENTUM 4 disconnected" | Headset off, out of range, or Bluetooth off. The app reconnects by itself; "Reconnect" tries right away. |
-| "Not applied: not accepted by the headset" | The headset acknowledged the command but didn't change the value. You see the real state. |
-| "Not applied: no response from the headset" | Wait a moment. After repeated timeouts the app rebuilds the connection. |
-| A device won't connect | It may have forgotten the pairing, so re-pair it on the device. Only 2 connections are possible at once. |
-| Autostart doesn't fire | Settings, then read the hint under "Start with Windows": it says if the entry was turned off in Task Manager or points at a different exe. |
-
-For anything else: turn on protocol logging in the settings, reproduce the problem, then use "Export diagnostics". The
-export is anonymised.
+Settings, presets and logs are in `%LOCALAPPDATA%\Momentum4Control\`. Logs are deleted after 14 days. What is stored and
+how to delete it is in the [privacy policy](PRIVACY.md).
 
 ## Building from source
 
@@ -160,18 +164,6 @@ Advanced. The workflows in [`.github/workflows/`](.github/workflows/) run the te
 (build, tests, format, Native AOT) on Windows; `linux-app.yml` builds the Linux helper and runs the Linux tests;
 `release.yml` builds the installer, the portable zip and the Linux archives on a `v*` tag.
 
-## Privacy
-
-The app talks to the headset over Bluetooth and writes to `%LOCALAPPDATA%\Momentum4Control\` and, for autostart, to
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The only thing that can reach the internet is the update check,
-and it's off by default: when you turn it on (or press "Check now" in the settings) the app asks GitHub's release API
-for the latest version. Only when you press "Update now" does it download that release from GitHub, compare it with the
-SHA-256 GitHub lists, install it and restart. The checksum catches damaged downloads; the releases are not signed. Leave
-all of this alone and nothing leaves your machine. The portable version only links to the release page.
-
-Sound zones read your location from the system and keep it on your computer. The details, what is stored where and how to
-delete it are in the [privacy policy](PRIVACY.md).
-
 ## Credits
 
 The protocol knowledge builds on these reverse-engineering projects:
@@ -187,51 +179,39 @@ The protocol knowledge builds on these reverse-engineering projects:
 
 The official Android app **Sennheiser Smart Control Plus** (`com.sonova.chb.control`) was also analyzed locally for
 interface information the projects above don't cover, such as renaming the headset. Only interoperability information
-was taken (command IDs, payload formats, value ranges), no program code, text or graphics. See **Legal** for the basis.
+was taken (command IDs, payload formats, value ranges), no program code, text or graphics. See [LEGAL.md](LEGAL.md) for the basis.
 
 ## Contributing
 
-Issues and pull requests are welcome — bug reports, hardware findings, translations or code. There are a couple of
-ground rules (interface facts only, no manufacturer material) in [CONTRIBUTING.md](CONTRIBUTING.md). If you use AI,
-see [AI_POLICY.md](AI_POLICY.md).
+Issues and pull requests are welcome: bug reports, results with other firmware or models, translations or code. The ground
+rules are in [CONTRIBUTING.md](CONTRIBUTING.md). If you use AI, see [AI_POLICY.md](AI_POLICY.md).
 
-## License
+## License and legal notes
 
-Released under the [MIT License](LICENSE). The notices below (no warranty, trademarks, reverse-engineering) also apply.
+[MIT](LICENSE), without any warranty. Commands known to be dangerous for the headphones, such as firmware updates, factory
+reset and deleting pairings, are blocked.
 
-## Legal
+This is an independent, non-commercial project. "Sennheiser", "MOMENTUM" and "Smart Control" are trademarks of their
+owners and only used to describe what the app works with. The project contains no software, firmware or other material
+from the manufacturer. The full notes, also on reverse engineering, are in [LEGAL.md](LEGAL.md).
 
-**Applicable law.** This project and the notices below are framed under the law of the **Federal Republic of Germany**
-and the **European Union**. The statutory references are to German law (Urheberrechtsgesetz — UrhG, §§ 69a ff.) and to
-EU law (Directive 2009/24/EC on the legal protection of computer programs). They are provided for transparency and do
-not constitute legal advice.
+The project used to be called *MOMENTUM 4 Control*. Existing installations keep their settings.
 
-**No affiliation.** This is an independent, non-commercial, open-source project. It is not affiliated with, endorsed
-by, or connected to Sennheiser electronic GmbH & Co. KG, Sonova Consumer Hearing GmbH, or any of their affiliates.
-"Sennheiser", "MOMENTUM", "Smart Control" and other names are trademarks of their respective owners; they are used
-purely descriptively (nominative use) and imply no trademark relationship.
+## Deutsch
 
-**No manufacturer material.** This repository and the app contain no Sennheiser, Sonova or Qualcomm software, firmware,
-audio prompts, or other assets. The official app that was analyzed for interoperability is neither included nor
-redistributed here. The tool is meant for owners of a lawfully acquired device.
+**MOMENTUM Control ändert die Einstellungen deines Sennheiser MOMENTUM 4 am PC**, ohne das Handy: Geräuschunterdrückung,
+Transparenz, Equalizer, Akkustand, verbundene Geräte und mehr. Es läuft unter Windows und Linux, ist kostenlos und braucht
+kein Konto und keine Cloud. Der MOMENTUM 5 wird teilweise unterstützt, andere Modelle nicht.
 
-**Concerns / takedown.** If you hold rights in anything referenced here and have a concern, please open an issue.
-I'll respond and act in good faith. See also [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
-[CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+**So geht's unter Windows:**
 
-**Decompilation for interoperability (§ 69e German Copyright Act / Art. 6 Directive 2009/24/EC).** The interface
-information required to control the device is not published by the manufacturer. It was determined by examining
-lawfully obtained/installable software and lawfully purchased hardware, within the limits permitted by law, and
-restricted to the parts necessary for the interoperability of an independently created program (the protocol layer).
-Only **ideas and principles** (§ 69a(2)) and interface information (command IDs, data formats, value ranges) were
-obtained and documented. **No form of expression** was taken: no source or object code, no enum or table blocks in
-their original wording, no text, graphics, sounds or other protected material. The information is not used for any
-purpose other than interoperability, is not passed to third parties except where necessary for interoperability, and
-is not used to create a program of substantially similar expression. Any contractual terms to the contrary are void
-under § 69g(2). Encrypted or otherwise effectively protected content is not circumvented.
+1. Kopfhörer in den Bluetooth-Einstellungen von Windows koppeln.
+2. `Momentum4Control-Setup-<version>.exe` aus dem
+   [neuesten Release](https://github.com/Ariazonaa/momentum-control/releases/latest) laden und ausführen.
+   Administratorrechte sind nicht nötig.
+3. App starten. Sie findet den Kopfhörer von selbst.
 
-**Warranty disclaimer.** The software is provided without any warranty and is used at your own risk. It sends
-Bluetooth commands to the headset; to the extent permitted by law, no liability is accepted for damage to the device,
-data loss or other consequences. Headset commands known to be dangerous (firmware update, factory reset, disconnecting
-or deleting pairings) are deliberately blocked. The Linux companion contains an experimental firmware updater for the
-BTD 700 dongle; it only runs when you start it yourself and has not been verified on hardware.
+Beim ersten Start warnt Windows, weil die App nicht signiert ist. Auf **Weitere Informationen** und dann auf **Trotzdem
+ausführen** klicken. Die Oberfläche ist auf Deutsch, wenn Windows auf Deutsch eingestellt ist.
+
+Fragen und Fehler gern auf Deutsch als [Issue](https://github.com/Ariazonaa/momentum-control/issues) melden.
