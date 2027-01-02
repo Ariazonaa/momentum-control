@@ -37,7 +37,13 @@ If you have one of the untested combinations, please [tell me how it goes](https
 You need Windows 11 (64-bit). Windows 10 version 2004 or newer should work but is not tested.
 
 1. Pair the headphones in the Bluetooth settings of Windows.
-2. Download `Momentum4Control-Setup-<version>.exe` from the
+2. Install the app with winget in a terminal:
+
+   ```sh
+   winget install Ariazonaa.MomentumControl
+   ```
+
+   Or download `Momentum4Control-Setup-<version>.exe` from the
    [latest release](https://github.com/Ariazonaa/momentum-control/releases/latest) and run it. It needs no administrator
    rights.
 3. Start the app. It finds the headphones on its own.
@@ -206,7 +212,7 @@ kein Konto und keine Cloud. Der MOMENTUM 5 wird teilweise unterstützt, andere M
 **So geht's unter Windows:**
 
 1. Kopfhörer in den Bluetooth-Einstellungen von Windows koppeln.
-2. `Momentum4Control-Setup-<version>.exe` aus dem
+2. Im Terminal `winget install Ariazonaa.MomentumControl` ausführen, oder `Momentum4Control-Setup-<version>.exe` aus dem
    [neuesten Release](https://github.com/Ariazonaa/momentum-control/releases/latest) laden und ausführen.
    Administratorrechte sind nicht nötig.
 3. App starten. Sie findet den Kopfhörer von selbst.
